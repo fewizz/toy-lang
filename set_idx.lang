@@ -1,0 +1,18 @@
+int bit_scan_reverse(int n) {
+    int bitsize = 32;
+    int i = 0;
+
+    while (i < bitsize) {
+        int idx = (bitsize - i) - 1;
+        int x = ((n >> idx) & 1);
+        if (x == 1) {
+            return idx;
+        }
+        i = i + 1;
+    }
+    return bitsize;
+}
+
+void main() {
+    print(bit_scan_reverse(16));
+}
