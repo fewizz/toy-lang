@@ -1,5 +1,5 @@
-from . import ast
-from . import hir
+from .. import ast
+from .src import hir
 
 
 def ast_to_hir(a: ast.AST):

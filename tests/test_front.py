@@ -1,0 +1,63 @@
+import front
+
+
+def test_assignment():
+    s, _ = front.try_parse_statement(list('x = 0;'))
+    assert isinstance(s, front.Assignment)
+    assert s.name == 'x'
+    assert s.expression == front.Literal(value=0)
+
+
+def test_variable_declaration():
+    s, _ = front.try_parse_statement(list('int x = 0;'))
+    assert isinstance(s, front.VariableDeclaration)
+    assert s.type == 'int'
+    assert s.name == 'x'
+    assert s.expression == front.Literal(value=0)
+
+
+def test_function_call():
+    s, _ = front.try_parse_expression(list('f()'))
+    assert isinstance(s, front.FunctionCall)
+    assert s.name == 'f'
+    assert s.arguments == []
+
+    s, _ = front.try_parse_expression(list('f(x)'))
+    assert isinstance(s, front.FunctionCall)
+    assert s.name == 'f'
+    assert s.arguments == [front.VariableReference('x')]
+
+    s, _ = front.try_parse_expression(list('f(0, 2)'))
+    assert isinstance(s, front.FunctionCall)
+    assert s.name == 'f'
+    assert s.arguments == [front.Literal(0), front.Literal(2)]
+
+
+def test_inner_scopes():
+    function, _ = front.try_parse_function(list("""
+    int f() {
+        int i = 1;
+        int result = i;
+
+        {
+            result = result + i;
+            int i = 2;
+            result = result + i;
+
+            {
+                result = result + i;
+                int i = 3;
+                result = result + i;
+            }
+
+            result = result + i;
+        }
+
+        result = result + i;
+
+        return result;
+    }
+    """))
+
+    result = front.interpret_function(front.AST(functions=[function]), 'f')
+    assert result == (1+1+2+2+3+2+1)

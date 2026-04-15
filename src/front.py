@@ -49,6 +49,11 @@ class Conditional(Statement):
 
 
 @dataclass
+class Scope(Statement):
+    body: list[Statement]
+
+
+@dataclass
 class WhileLoop(Statement):
     expression: Expression
     body: list[Statement]
@@ -90,9 +95,7 @@ def try_parse_identifier(chars: list[str]):
         else:
             break
     if len(name) == 0:
-        raise ParsingException(
-            f'Expected identifier, got "{''.join(chars[:5])}..."'
-        )
+        raise ParsingException(f'Expected identifier, got "{''.join(chars[:15])}..."')
     return name, chars[len(name):]
 
 
@@ -119,9 +122,7 @@ def try_parse_expression(chars: list[str]) -> tuple[Expression, list[str]]:
             break
 
     if digits_count > 0:
-        expression = Literal(
-            value=int(''.join(chars[:digits_count]))
-        )
+        expression = Literal(int(''.join(chars[:digits_count])))
         chars = chars[digits_count:]
     elif chars[0] == '(':
         chars = chars[1:]
@@ -162,7 +163,7 @@ def try_parse_expression(chars: list[str]) -> tuple[Expression, list[str]]:
     if ''.join(possible_chars[:2]) in ('==', '>>', '<<'):
         op = ''.join(possible_chars[:2])
         chars = possible_chars[2:]
-    elif possible_chars[0] in ('+', '-', '*', '/', '>', '<', '&', '|'):
+    elif (possible_chars and possible_chars[0] in ('+', '-', '*', '/', '>', '<', '&', '|')):
         op = possible_chars[0]
         chars = possible_chars[1:]
 
@@ -179,10 +180,15 @@ def try_parse_statement(chars: list[str]) -> tuple[Statement, list[str]]:
 
     try:
         chars = try_skip_whitespaces(chars, allow_empty=True)
-        id_0, chars = try_parse_identifier(chars=chars)
+
+        if chars[0] == '{':
+            body, chars = try_parse_statements_body(chars)
+            return Scope(body=body), chars
+
+        first_id, chars = try_parse_identifier(chars=chars)
         chars = try_skip_whitespaces(chars, allow_empty=True)
 
-        if id_0 == 'if':
+        if first_id == 'if':
             assert chars[0] == '('
             chars = chars[1:]
             expression, chars = try_parse_expression(chars)
@@ -208,12 +214,9 @@ def try_parse_statement(chars: list[str]) -> tuple[Statement, list[str]]:
             if has_else:
                 false_body, chars = try_parse_statements_body(chars)
 
-            return Conditional(
-                expression=expression,
-                true_body=true_body, false_body=false_body
-            ), chars
+            return Conditional(expression=expression, true_body=true_body, false_body=false_body), chars
 
-        if id_0 == 'while':
+        if first_id == 'while':
             assert chars[0] == '('
             chars = chars[1:]
             expression, chars = try_parse_expression(chars)
@@ -224,7 +227,7 @@ def try_parse_statement(chars: list[str]) -> tuple[Statement, list[str]]:
             body, chars = try_parse_statements_body(chars)
             return WhileLoop(expression=expression, body=body), chars
 
-        if id_0 == 'return':
+        if first_id == 'return':
             expression, chars = try_parse_expression(chars)
             chars = try_skip_whitespaces(chars, allow_empty=True)
             assert chars[0] == ';', chars[0]
@@ -241,13 +244,13 @@ def try_parse_statement(chars: list[str]) -> tuple[Statement, list[str]]:
                 raise ParsingException()
             chars = chars[1:]
 
-            return Assignment(name=id_0, expression=expression), chars
+            return Assignment(name=first_id, expression=expression), chars
 
         else:
             name, chars = try_parse_identifier(chars=chars)
             chars = try_skip_whitespaces(chars, allow_empty=True)
             if chars[0] != '=':
-                raise ParsingException(f'Expected "=", got "{''.join(chars[:5])}..."')  # noqa
+                raise ParsingException(f'Expected "=", got "{''.join(chars[:5])}..."')
             chars = chars[1:]
             chars = try_skip_whitespaces(chars, allow_empty=True)
             expression, chars = try_parse_expression(chars)
@@ -256,9 +259,7 @@ def try_parse_statement(chars: list[str]) -> tuple[Statement, list[str]]:
                 raise ParsingException()
             chars = chars[1:]
 
-            return VariableDeclaration(
-                type=id_0, name=name, expression=expression
-            ), chars
+            return VariableDeclaration(type=first_id, name=name, expression=expression), chars
 
     except ParsingException:
         expression, chars = try_parse_expression(initial_chars)
@@ -285,6 +286,7 @@ def try_parse_statements_body(chars: list[str]):
 
 
 def try_parse_function(chars: list[str]):
+    chars = try_skip_whitespaces(chars, allow_empty=True)
     function_return_type, chars = try_parse_identifier(chars)
     chars = try_skip_whitespaces(chars, allow_empty=False)
     function_name, chars = try_parse_identifier(chars)
@@ -319,10 +321,7 @@ def try_parse_function(chars: list[str]):
 
     body, chars = try_parse_statements_body(chars)
 
-    return chars, Function(
-        name=function_name, return_type=function_return_type,
-        parameters=parameters, body=body
-    )
+    return Function(name=function_name, return_type=function_return_type, parameters=parameters, body=body), chars
 
 
 def parse_ast(chars: list[str]):
@@ -331,12 +330,101 @@ def parse_ast(chars: list[str]):
         chars = try_skip_whitespaces(chars, allow_empty=True)
         if len(chars) == 0:
             break
-        chars, function = try_parse_function(chars)
+        function, chars = try_parse_function(chars)
         functions.append(function)
     return AST(functions=functions)
 
 
-def interpret_ast(
+def interpret_expression(ast: AST, expression: Expression, scopes: list[dict[str, Any]]) -> Any:
+    if isinstance(expression, Literal):
+        return expression.value
+    elif isinstance(expression, VariableReference):
+        for vars in reversed(scopes):
+            if expression.name in vars:
+                return vars[expression.name]
+        raise RuntimeError(f'No variable "{expression.name}" is defined')
+    elif isinstance(expression, BinaryOp):
+        left_value = interpret_expression(ast, expression.left, scopes)
+        right_value = interpret_expression(ast, expression.right, scopes)
+        assert isinstance(left_value, int)
+        assert isinstance(right_value, int)
+        if expression.op == '+':
+            return left_value + right_value
+        elif expression.op == '-':
+            return left_value - right_value
+        elif expression.op == '*':
+            return left_value * right_value
+        elif expression.op == '/':
+            return left_value // right_value
+        elif expression.op == '>':
+            return left_value > right_value
+        elif expression.op == '<':
+            return left_value < right_value
+        elif expression.op == '==':
+            return left_value == right_value
+        elif expression.op == '>>':
+            return left_value >> right_value
+        elif expression.op == '<<':
+            return left_value << right_value
+        elif expression.op == '&':
+            return left_value & right_value
+        elif expression.op == '|':
+            return left_value | right_value
+        raise NotImplementedError()
+    elif isinstance(expression, FunctionCall):
+        if expression.name == 'print':
+            print(*[interpret_expression(ast, a, scopes) for a in expression.arguments])
+            return
+        else:
+            return interpret_function(
+                ast=ast,
+                function_name=expression.name,
+                args=[interpret_expression(ast, a, scopes) for a in expression.arguments]
+            )
+    else:
+        raise NotImplementedError(type(expression))
+
+
+class ReturnValue(Exception):
+    ...
+
+
+def interpret_statements(ast: AST, statements: list[Statement], scopes: list[dict[str, Any]]):
+    scopes.append(dict[str, Any]())
+
+    for s in statements:
+        if isinstance(s, VariableDeclaration):
+            if s.name in scopes[-1]:
+                raise RuntimeError(f'Variable "{s.name}" is already defined')
+            scopes[-1][s.name] = interpret_expression(ast, s.expression, scopes)
+        elif isinstance(s, Scope):
+            interpret_statements(ast, s.body, scopes)
+        elif isinstance(s, Conditional):
+            if interpret_expression(ast, s.expression, scopes):
+                interpret_statements(ast, s.true_body, scopes)
+            else:
+                interpret_statements(ast, s.false_body, scopes)
+        elif isinstance(s, Assignment):
+            for vars in reversed(scopes):
+                if s.name in vars:
+                    vars[s.name] = interpret_expression(ast, s.expression, scopes)
+                    break
+            else:
+                raise RuntimeError(f'No variable "{s.name}" is defined')
+        elif isinstance(s, WhileLoop):
+            while interpret_expression(ast, s.expression, scopes):
+                interpret_statements(ast, s.body, scopes)
+        elif isinstance(s, Expression):
+            interpret_expression(ast, s, scopes)
+        elif isinstance(s, Return):
+            raise ReturnValue(interpret_expression(ast, s.expression, scopes))
+        else:
+            raise NotImplementedError(type(s))
+
+    scopes.pop()
+
+
+def interpret_function(
     ast: AST,
     function_name: str,
     args: list[Any] | None = None
@@ -349,77 +437,7 @@ def interpret_ast(
         k: v for k, v in zip([p[1] for p in func.parameters], args)
     } if args else dict[str, Any]()
 
-    class ReturnValue(Exception):
-        ...
-
-    def run_statements(statements: list[Statement]):
-        for s in statements:
-            def compute_expression(e: Expression) -> int | None:
-                if isinstance(e, Literal):
-                    return e.value
-                elif isinstance(e, VariableReference):
-                    return variables[e.name]
-                elif isinstance(e, BinaryOp):
-                    left_value = compute_expression(e.left)
-                    right_value = compute_expression(e.right)
-                    assert isinstance(left_value, int)
-                    assert isinstance(right_value, int)
-                    if e.op == '+':
-                        return left_value + right_value
-                    elif e.op == '-':
-                        return left_value - right_value
-                    elif e.op == '*':
-                        return left_value * right_value
-                    elif e.op == '/':
-                        return left_value // right_value
-                    elif e.op == '>':
-                        return left_value > right_value
-                    elif e.op == '<':
-                        return left_value < right_value
-                    elif e.op == '==':
-                        return left_value == right_value
-                    elif e.op == '>>':
-                        return left_value >> right_value
-                    elif e.op == '<<':
-                        return left_value << right_value
-                    elif e.op == '&':
-                        return left_value & right_value
-                    elif e.op == '|':
-                        return left_value | right_value
-                    raise NotImplementedError()
-                elif isinstance(e, FunctionCall):
-                    if e.name == 'print':
-                        print(*[compute_expression(a) for a in e.arguments])
-                        return
-                    else:
-                        return interpret_ast(
-                            ast=ast,
-                            function_name=e.name,
-                            args=[compute_expression(a) for a in e.arguments]
-                        )
-                else:
-                    raise NotImplementedError(type(e))
-
-            if isinstance(s, VariableDeclaration):
-                variables[s.name] = compute_expression(s.expression)
-            elif isinstance(s, Conditional):
-                if compute_expression(s.expression):
-                    run_statements(s.true_body)
-                else:
-                    run_statements(s.false_body)
-            elif isinstance(s, Assignment):
-                variables[s.name] = compute_expression(s.expression)
-            elif isinstance(s, WhileLoop):
-                while compute_expression(s.expression):
-                    run_statements(s.body)
-            elif isinstance(s, Expression):
-                compute_expression(s)
-            elif isinstance(s, Return):
-                raise ReturnValue(compute_expression(s.expression))
-            else:
-                raise NotImplementedError(type(s))
-
     try:
-        run_statements(func.body)
+        interpret_statements(ast, func.body, [variables])
     except ReturnValue as e:
         return e.args[0]
