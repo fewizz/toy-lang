@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 class Expression:
@@ -9,18 +9,41 @@ class Expression:
 class Variable(Expression):
     name: str
 
+    def __str__(self) -> str:
+        return self.name
+
 
 @dataclass
 class Literal(Expression):
     value: int
 
+    def __str__(self) -> str:
+        return str(self.value)
+
+
+class Operation:
+    ...
+
 
 @dataclass
-class Operation:
+class FunctionCall(Operation):
+    dst: Variable
+    name: str
+    arguments: list[Expression]
+
+
+@dataclass
+class BinaryOperation(Operation):
     dst: Variable
     left_operand: Expression
     op: str
     right_operand: Expression
+
+
+@dataclass
+class Assignment(Operation):
+    dst: Variable
+    value: Expression
 
 
 class Jump:
@@ -28,10 +51,14 @@ class Jump:
 
 
 @dataclass
+class BaseBlock:
+    operations: list[Operation]
+    jump: Jump
+
+
+@dataclass
 class ConditionalJump(Jump):
-    left_operand: Expression
-    op: str
-    right_operand: Expression
+    value: Expression
     true_bb: BaseBlock
     false_bb: BaseBlock
 
@@ -43,13 +70,7 @@ class UnconditionalJump(Jump):
 
 @dataclass
 class Return(Jump):
-    vaule: Expression | None = None
-
-
-@dataclass
-class BaseBlock:
-    operations: list[Operation]
-    jump: Jump
+    value: Expression | None = field(default=None)
 
 
 @dataclass

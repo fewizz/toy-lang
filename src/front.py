@@ -11,21 +11,27 @@ class Expression(Statement):
     ...
 
 
-@dataclass
+@dataclass(unsafe_hash=True)
 class BinaryOp(Expression):
     left: Expression
     right: Expression
     op: str
 
 
-@dataclass
+@dataclass(unsafe_hash=True)
 class Literal(Expression):
     value: int
 
 
-@dataclass
+@dataclass(unsafe_hash=True)
 class VariableReference(Expression):
     name: str
+
+
+@dataclass(unsafe_hash=True)
+class FunctionCall(Expression):
+    name: str
+    arguments: tuple[Expression, ...]
 
 
 @dataclass
@@ -61,7 +67,7 @@ class WhileLoop(Statement):
 
 @dataclass
 class Return(Statement):
-    expression: Expression
+    expression: Expression | None
 
 
 @dataclass
@@ -75,12 +81,6 @@ class Function():
 @dataclass
 class AST():
     functions: list[Function]
-
-
-@dataclass
-class FunctionCall(Expression):
-    name: str
-    arguments: list[Expression]
 
 
 class ParsingException(Exception):
@@ -154,7 +154,7 @@ def try_parse_expression(chars: list[str]) -> tuple[Expression, list[str]]:
                 chars = try_skip_whitespaces(chars, allow_empty=True)
 
             chars = chars[1:]
-            expression = FunctionCall(name=id, arguments=args)
+            expression = FunctionCall(name=id, arguments=tuple(args))
         else:
             expression = VariableReference(name=id)
 
@@ -417,7 +417,10 @@ def interpret_statements(ast: AST, statements: list[Statement], scopes: list[dic
         elif isinstance(s, Expression):
             interpret_expression(ast, s, scopes)
         elif isinstance(s, Return):
-            raise ReturnValue(interpret_expression(ast, s.expression, scopes))
+            if s.expression:
+                raise ReturnValue(interpret_expression(ast, s.expression, scopes))
+            else:
+                raise ReturnValue()
         else:
             raise NotImplementedError(type(s))
 
