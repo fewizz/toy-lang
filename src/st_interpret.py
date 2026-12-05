@@ -1,0 +1,119 @@
+from typing import Any
+from . import st
+
+
+def interpret_expression(ast: st.AST, expression: st.Expression, scopes: list[dict[str, Any]]) -> Any:
+    if isinstance(expression, st.Literal):
+        return expression.value
+    elif isinstance(expression, st.VariableReference):
+        for vars in reversed(scopes):
+            if expression.name in vars:
+                return vars[expression.name]
+        raise RuntimeError(f'No variable "{expression.name}" is defined')
+    elif isinstance(expression, st.BinaryOp):
+        left_value = interpret_expression(ast, expression.left, scopes)
+        right_value = interpret_expression(ast, expression.right, scopes)
+        assert isinstance(left_value, int)
+        assert isinstance(right_value, int)
+        if expression.op == '+':
+            return left_value + right_value
+        elif expression.op == '-':
+            return left_value - right_value
+        elif expression.op == '*':
+            return left_value * right_value
+        elif expression.op == '/':
+            return left_value // right_value
+        elif expression.op == '>':
+            return left_value > right_value
+        elif expression.op == '<':
+            return left_value < right_value
+        elif expression.op == '==':
+            return left_value == right_value
+        elif expression.op == '>>':
+            return left_value >> right_value
+        elif expression.op == '<<':
+            return left_value << right_value
+        elif expression.op == '&':
+            return left_value & right_value
+        elif expression.op == '|':
+            return left_value | right_value
+        raise NotImplementedError()
+    elif isinstance(expression, st.FunctionCall):
+        if expression.name == 'print':
+            print(*[interpret_expression(ast, a, scopes) for a in expression.arguments])
+            return
+        else:
+            return interpret_function(
+                ast=ast,
+                function_name=expression.name,
+                args=[interpret_expression(ast, a, scopes) for a in expression.arguments]
+            )
+    else:
+        raise NotImplementedError(type(expression))
+
+
+class ReturnValue(Exception):
+    ...
+
+
+def interpret_statements(ast: st.AST, statements: list[st.Statement], scopes: list[dict[str, Any]]):
+    scopes.append(dict[str, Any]())
+
+    for s in statements:
+        if isinstance(s, st.VariableDeclaration):
+            if s.name in scopes[-1]:
+                raise RuntimeError(f'Variable "{s.name}" is already defined')
+            scopes[-1][s.name] = interpret_expression(ast, s.expression, scopes)
+        elif isinstance(s, st.Scope):
+            interpret_statements(ast, s.body, scopes)
+        elif isinstance(s, st.Conditional):
+            if interpret_expression(ast, s.expression, scopes):
+                interpret_statements(ast, s.true_body, scopes)
+            else:
+                interpret_statements(ast, s.false_body, scopes)
+        elif isinstance(s, st.Assignment):
+            for vars in reversed(scopes):
+                if s.name in vars:
+                    vars[s.name] = interpret_expression(ast, s.expression, scopes)
+                    break
+            else:
+                raise RuntimeError(f'No variable "{s.name}" is defined')
+        elif isinstance(s, st.WhileLoop):
+            while interpret_expression(ast, s.expression, scopes):
+                interpret_statements(ast, s.body, scopes)
+        elif isinstance(s, st.DoWhileLoop):
+            while True:
+                interpret_statements(ast, s.body, scopes)
+                if not interpret_expression(ast, s.expression, scopes):
+                    break
+        elif isinstance(s, st.Expression):
+            interpret_expression(ast, s, scopes)
+        elif isinstance(s, st.Return):
+            if s.expression:
+                raise ReturnValue(interpret_expression(ast, s.expression, scopes))
+            else:
+                raise ReturnValue()
+        else:
+            raise NotImplementedError(type(s))
+
+    scopes.pop()
+
+
+def interpret_function(
+    ast: st.AST,
+    function_name: str,
+    args: list[Any] | None = None
+) -> Any | None:
+    func = next((f for f in ast.functions if f.name == function_name), None)
+    if func is None:
+        raise RuntimeError(f'Couldn\'t find function "{function_name}"')
+
+    variables: dict[str, Any] = {
+        k: v for k, v in
+        zip([p.name for p in func.parameters], args)
+    } if args else dict[str, Any]()
+
+    try:
+        interpret_statements(ast, func.body, [variables])
+    except ReturnValue as e:
+        return e.args[0]

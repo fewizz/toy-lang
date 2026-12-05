@@ -1,8 +1,9 @@
-from front import interpret_function, parse_ast
-from ast_to_hir import ast_to_hir, print_function_hir
-
 
 def main():
+    from st_to_hir import ast_to_hir
+    from src_to_st import parse_ast
+    from hir_print import print_function_hir
+
     with open('programs/ssa_example.lang') as f:
         chars = list(f.read())
 
@@ -12,8 +13,9 @@ def main():
         hir = ast_to_hir(tree)
 
         for f in hir:
-            print('||||||||||||||||||||||||')
+            print(f'{f.name}():')
             print_function_hir(f)
+            print('')
 
 
 if __name__ == '__main__':

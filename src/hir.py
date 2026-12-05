@@ -73,4 +73,5 @@ class Return(Jump):
 
 @dataclass
 class Function:
+    name: str
     base_blocks: list[BaseBlock]

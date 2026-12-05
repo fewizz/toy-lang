@@ -1,14 +1,14 @@
-import front
+import st
 import hir
 
 
-def ast_to_hir(a: front.AST):
+def ast_to_hir(a: st.AST):
     result = list[hir.Function]()
 
     for f in a.functions:
         base_blocks = list[hir.BaseBlock]()
 
-        mapping = dict[front.Expression, hir.Expression]()
+        mapping = dict[st.Expression, hir.Expression]()
         variables_idx = 0
 
         base_block = hir.BaseBlock(operations=[], jump=hir.Jump())
@@ -23,16 +23,16 @@ def ast_to_hir(a: front.AST):
                 e = var
             return e
 
-        def parse_expression(s: front.Expression) -> hir.Expression:
-            if isinstance(s, front.Literal):
+        def parse_expression(s: st.Expression) -> hir.Expression:
+            if isinstance(s, st.Literal):
                 result = hir.Literal(value=s.value)
                 mapping[s] = result
                 return result
-            elif isinstance(s, front.VariableReference):
+            elif isinstance(s, st.VariableReference):
                 result = hir.Variable(name=s.name)
                 mapping[s] = result
                 return result
-            elif isinstance(s, front.BinaryOp):
+            elif isinstance(s, st.BinaryOp):
                 left_expression = var_or_literal(parse_expression(s.left))
                 right_expression = var_or_literal(parse_expression(s.right))
                 return hir.BinaryOperation(
@@ -40,7 +40,7 @@ def ast_to_hir(a: front.AST):
                     op=s.op,
                     right_operand=right_expression
                 )
-            elif isinstance(s, front.FunctionCall):
+            elif isinstance(s, st.FunctionCall):
                 args = [var_or_literal(parse_expression(a)) for a in s.arguments]
                 return hir.FunctionCall(
                     name=s.name,
@@ -49,10 +49,10 @@ def ast_to_hir(a: front.AST):
             else:
                 raise NotImplementedError(type(s))
 
-        def parse_statement(s: front.Statement, post_loop_bb: hir.BaseBlock | None = None):
+        def parse_statement(s: st.Statement, post_loop_bb: hir.BaseBlock | None = None):
             nonlocal base_block
 
-            if isinstance(s, front.VariableDeclaration) or isinstance(s, front.Assignment):
+            if isinstance(s, st.VariableDeclaration) or isinstance(s, st.Assignment):
                 variable = hir.Variable(name=s.name)
                 mapping[s.expression] = variable
                 expression = parse_expression(s.expression)
@@ -60,19 +60,19 @@ def ast_to_hir(a: front.AST):
                     dst=variable,
                     value=expression
                 ))
-            elif isinstance(s, front.FunctionCall):
+            elif isinstance(s, st.FunctionCall):
                 args = [var_or_literal(parse_expression(a)) for a in s.arguments]
                 base_block.operations.append(hir.FunctionCall(
                     name=s.name,
                     arguments=args
                 ))
-            elif isinstance(s, front.Return):
+            elif isinstance(s, st.Return):
                 if s.expression:
                     expression = parse_expression(s.expression)
                     base_block.jump = hir.Return(value=expression)
                 else:
                     base_block.jump = hir.Return()
-            elif isinstance(s, front.WhileLoop):
+            elif isinstance(s, st.WhileLoop):
                 condition_bb = hir.BaseBlock(operations=[], jump=hir.Jump())
                 loop_bb = hir.BaseBlock(operations=[], jump=hir.Jump())
                 _post_loop_bb = hir.BaseBlock(operations=[], jump=hir.Jump())
@@ -94,7 +94,7 @@ def ast_to_hir(a: front.AST):
 
                 base_blocks.append(_post_loop_bb)
                 base_block = _post_loop_bb
-            elif isinstance(s, front.DoWhileLoop):
+            elif isinstance(s, st.DoWhileLoop):
                 loop_bb = hir.BaseBlock(operations=[], jump=hir.Jump())
                 _post_loop_bb = hir.BaseBlock(operations=[], jump=hir.Jump())
 
@@ -112,11 +112,11 @@ def ast_to_hir(a: front.AST):
 
                 base_blocks.append(_post_loop_bb)
                 base_block = _post_loop_bb
-            elif isinstance(s, front.LoopBreak):
+            elif isinstance(s, st.LoopBreak):
                 assert post_loop_bb
                 base_block.jump = hir.UnconditionalJump(post_loop_bb)
                 base_block = hir.BaseBlock(operations=[], jump=hir.Jump())
-            elif isinstance(s, front.Conditional):
+            elif isinstance(s, st.Conditional):
                 post_conditional_bb = hir.BaseBlock(operations=[], jump=hir.Jump())
                 true_bb = hir.BaseBlock(operations=[], jump=hir.Jump())
                 if s.false_body:
@@ -148,7 +148,7 @@ def ast_to_hir(a: front.AST):
             else:
                 raise NotImplementedError(type(s))
 
-        def parse_statements(statements: list[front.Statement], post_loop_bb: hir.BaseBlock | None):
+        def parse_statements(statements: list[st.Statement], post_loop_bb: hir.BaseBlock | None):
             for s in statements:
                 parse_statement(s, post_loop_bb=post_loop_bb)
 
@@ -156,49 +156,6 @@ def ast_to_hir(a: front.AST):
         if not isinstance(base_block.jump, hir.Return):
             base_block.jump = hir.Return()
 
-        result.append(hir.Function(base_blocks))
+        result.append(hir.Function(name=f.name, base_blocks=base_blocks))
 
     return result
-
-
-def print_function_hir(function: hir.Function):
-    def print_op(o: hir.Operation):
-        if isinstance(o, hir.FunctionCall):
-            args_str = ', '.join(print_expr(a) for a in o.arguments)
-            return f'{o.name}({args_str})'
-        elif isinstance(o, hir.Assignment):
-            return f'{o.dst} = {print_expr(o.value)}'
-        else:
-            raise NotImplementedError(type(o))
-
-    def print_expr(e: hir.Expression):
-        if isinstance(e, hir.Variable):
-            return e.name
-        elif isinstance(e, hir.Literal):
-            return str(e.value)
-        if isinstance(e, hir.FunctionCall):
-            args_str = ', '.join(print_expr(a) for a in e.arguments)
-            return f'{e.name}({args_str})'
-        elif isinstance(e, hir.BinaryOperation):
-            return f'{print_expr(e.left_operand)} {e.op} {print_expr(e.right_operand)}'
-        else:
-            raise NotImplementedError(type(e))
-
-    for idx, bb in enumerate(function.base_blocks):
-        print(f'BB{idx}:')
-        for op in bb.operations:
-            print('\t'+print_op(op))
-
-        if isinstance(bb.jump, hir.ConditionalJump):
-            true_bb_idx = function.base_blocks.index(bb.jump.true_bb)
-            false_bb_idx = function.base_blocks.index(bb.jump.false_bb)
-            print(f'\tgoto {print_expr(bb.jump.value)} ? BB{true_bb_idx} : BB{false_bb_idx}')
-        elif isinstance(bb.jump, hir.UnconditionalJump):
-            print(f'\tgoto BB{function.base_blocks.index(bb.jump.bb)}')
-        elif isinstance(bb.jump, hir.Return):
-            if bb.jump.value is not None:
-                print(f'\treturn {print_expr(bb.jump.value)}')
-            else:
-                print('\treturn')
-        else:
-            raise NotImplementedError(type(bb.jump))
