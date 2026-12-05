@@ -3,7 +3,7 @@ from ast_to_hir import ast_to_hir, print_function_hir
 
 
 def main():
-    with open('programs/set_idx.lang') as f:
+    with open('programs/ssa_example.lang') as f:
         chars = list(f.read())
 
         tree = parse_ast(chars)

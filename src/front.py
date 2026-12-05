@@ -66,15 +66,27 @@ class WhileLoop(Statement):
 
 
 @dataclass
+class DoWhileLoop(Statement):
+    body: list[Statement]
+    expression: Expression
+
+
+@dataclass
 class Return(Statement):
     expression: Expression | None
+
+
+@dataclass
+class ParameterNameAndType():
+    name: str
+    type: str
 
 
 @dataclass
 class Function():
     name: str
     return_type: str
-    parameters: list[tuple[str, str]]
+    parameters: list[ParameterNameAndType]
     body: list[Statement]
 
 
@@ -114,6 +126,10 @@ def try_skip_whitespaces(chars: list[str], /, allow_empty: bool):
 def try_parse_expression(chars: list[str]) -> tuple[Expression, list[str]]:
     chars = try_skip_whitespaces(chars, allow_empty=True)
 
+    minus_sign = chars[0] == '-'
+    if minus_sign:
+        chars = chars[1:]
+
     digits_count = 0
     for ch in chars:
         if ch in string.digits:
@@ -122,7 +138,10 @@ def try_parse_expression(chars: list[str]) -> tuple[Expression, list[str]]:
             break
 
     if digits_count > 0:
-        expression = Literal(int(''.join(chars[:digits_count])))
+        value = int(''.join(chars[:digits_count]))
+        if minus_sign:
+            value = -value
+        expression = Literal(value)
         chars = chars[digits_count:]
     elif chars[0] == '(':
         chars = chars[1:]
@@ -225,7 +244,29 @@ def try_parse_statement(chars: list[str]) -> tuple[Statement, list[str]]:
             chars = chars[1:]
 
             body, chars = try_parse_statements_body(chars)
+
             return WhileLoop(expression=expression, body=body), chars
+
+        if first_id == 'do':
+            body, chars = try_parse_statements_body(chars)
+            chars = try_skip_whitespaces(chars, allow_empty=True)
+
+            id, chars = try_parse_identifier(chars=chars)
+            assert id == 'while'
+            chars = try_skip_whitespaces(chars, allow_empty=True)
+            assert chars[0] == '('
+            chars = chars[1:]
+            expression, chars = try_parse_expression(chars)
+
+            chars = try_skip_whitespaces(chars, allow_empty=True)
+            assert chars[0] == ')', chars[0]
+            chars = chars[1:]
+
+            chars = try_skip_whitespaces(chars, allow_empty=True)
+            assert chars[0] == ';', chars[0]
+            chars = chars[1:]
+
+            return DoWhileLoop(body=body, expression=expression), chars
 
         if first_id == 'return':
             expression, chars = try_parse_expression(chars)
@@ -263,7 +304,7 @@ def try_parse_statement(chars: list[str]) -> tuple[Statement, list[str]]:
 
     except ParsingException:
         expression, chars = try_parse_expression(initial_chars)
-        assert chars[0] == ';', chars[:10]
+        assert chars[0] == ';', chars[:20]
         chars = chars[1:]
         return expression, chars
 
@@ -298,7 +339,7 @@ def try_parse_function(chars: list[str]):
     chars = chars[1:]
     chars = try_skip_whitespaces(chars, allow_empty=True)
 
-    parameters = list[tuple[str, str]]()
+    parameters = list[ParameterNameAndType]()
     first = True
 
     while chars[0] != ')':
@@ -315,7 +356,7 @@ def try_parse_function(chars: list[str]):
         type, chars = try_parse_identifier(chars)
         chars = try_skip_whitespaces(chars, allow_empty=True)
 
-        parameters.append((name, type))
+        parameters.append(ParameterNameAndType(name=name, type=type))
 
     chars = chars[1:]
 
@@ -414,6 +455,11 @@ def interpret_statements(ast: AST, statements: list[Statement], scopes: list[dic
         elif isinstance(s, WhileLoop):
             while interpret_expression(ast, s.expression, scopes):
                 interpret_statements(ast, s.body, scopes)
+        elif isinstance(s, DoWhileLoop):
+            while True:
+                interpret_statements(ast, s.body, scopes)
+                if not interpret_expression(ast, s.expression, scopes):
+                    break
         elif isinstance(s, Expression):
             interpret_expression(ast, s, scopes)
         elif isinstance(s, Return):
@@ -437,7 +483,8 @@ def interpret_function(
         raise RuntimeError(f'Couldn\'t find function "{function_name}"')
 
     variables: dict[str, Any] = {
-        k: v for k, v in zip([p[1] for p in func.parameters], args)
+        k: v for k, v in
+        zip([p.name for p in func.parameters], args)
     } if args else dict[str, Any]()
 
     try:

@@ -20,17 +20,17 @@ def test_function_call():
     s, _ = front.try_parse_expression(list('f()'))
     assert isinstance(s, front.FunctionCall)
     assert s.name == 'f'
-    assert s.arguments == []
+    assert s.arguments == tuple()
 
     s, _ = front.try_parse_expression(list('f(x)'))
     assert isinstance(s, front.FunctionCall)
     assert s.name == 'f'
-    assert s.arguments == [front.VariableReference('x')]
+    assert s.arguments == (front.VariableReference('x'),)
 
     s, _ = front.try_parse_expression(list('f(0, 2)'))
     assert isinstance(s, front.FunctionCall)
     assert s.name == 'f'
-    assert s.arguments == [front.Literal(0), front.Literal(2)]
+    assert s.arguments == (front.Literal(0), front.Literal(2))
 
 
 def test_inner_scopes():
@@ -61,3 +61,18 @@ def test_inner_scopes():
 
     result = front.interpret_function(front.AST(functions=[function]), 'f')
     assert result == (1+1+2+2+3+2+1)
+
+
+def test_do_while():
+    function, _ = front.try_parse_function(list("""
+    int f() {
+        int i = 0;
+        do {
+            i = i + 2;
+        } while (i < 5);
+        return i;
+    }
+    """))
+
+    result = front.interpret_function(front.AST(functions=[function]), 'f')
+    assert result == (0+2+2+2)

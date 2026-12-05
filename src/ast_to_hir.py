@@ -81,6 +81,25 @@ def ast_to_hir(a: front.AST):
 
                 base_blocks.append(post_loop_bb)
                 base_block = post_loop_bb
+            elif isinstance(s, front.DoWhileLoop):
+                loop_bb = hir.BaseBlock(operations=[], jump=hir.Jump())
+                post_loop_bb = hir.BaseBlock(operations=[], jump=hir.Jump())
+
+                base_block.jump = hir.UnconditionalJump(loop_bb)
+                base_blocks.append(loop_bb)
+                base_block = loop_bb
+                parse_statements(s.body)
+                base_block.jump = hir.UnconditionalJump(loop_bb)
+
+                parse_statement(s.expression)
+                base_block.jump = hir.ConditionalJump(
+                    value=mapping[s.expression],
+                    true_bb=loop_bb,
+                    false_bb=post_loop_bb
+                )
+
+                base_blocks.append(post_loop_bb)
+                base_block = post_loop_bb
             elif isinstance(s, front.Conditional):
                 post_conditional_bb = hir.BaseBlock(operations=[], jump=hir.Jump())
                 true_bb = hir.BaseBlock(operations=[], jump=hir.Jump())
