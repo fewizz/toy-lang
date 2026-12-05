@@ -72,6 +72,11 @@ class DoWhileLoop(Statement):
 
 
 @dataclass
+class LoopBreak(Statement):
+    ...
+
+
+@dataclass
 class Return(Statement):
     expression: Expression | None
 
@@ -267,6 +272,13 @@ def try_parse_statement(chars: list[str]) -> tuple[Statement, list[str]]:
             chars = chars[1:]
 
             return DoWhileLoop(body=body, expression=expression), chars
+
+        if first_id == 'break':
+            chars = try_skip_whitespaces(chars, allow_empty=True)
+            assert chars[0] == ';', chars[0]
+            chars = chars[1:]
+
+            return LoopBreak(), chars
 
         if first_id == 'return':
             expression, chars = try_parse_expression(chars)

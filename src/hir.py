@@ -26,18 +26,16 @@ class Operation:
 
 
 @dataclass
-class FunctionCall(Operation):
-    dst: Variable
+class FunctionCall(Operation, Expression):
     name: str
-    arguments: list[Expression]
+    arguments: list[Literal | Variable]
 
 
 @dataclass
-class BinaryOperation(Operation):
-    dst: Variable
-    left_operand: Expression
+class BinaryOperation(Expression):
+    left_operand: Literal | Variable
     op: str
-    right_operand: Expression
+    right_operand: Literal | Variable
 
 
 @dataclass
