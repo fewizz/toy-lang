@@ -78,3 +78,52 @@ def test_do_while():
 
     result = st_interpret.interpret_function(st.AST(functions=[function]), 'f')
     assert result == (0+2+2+2)
+
+
+def test_break_from_loop_middle():
+    function, _ = src_to_st.try_parse_function(list("""
+    int f() {
+        int i = 1;
+        int l = 0;
+        while (1) {
+            if (l == 0) {
+                i = 40;
+            }
+            if (l == 1) {
+                return i;
+            }
+            l = l + 1;
+            i = i + 2;
+        }
+        return 0;
+    }
+    """))
+
+    result = st_interpret.interpret_function(st.AST(functions=[function]), 'f')
+    assert result == 42
+
+
+def test_continue_in_while_loop():
+    function, _ = src_to_st.try_parse_function(list("""
+    int f() {
+        int i = 0;
+        int l = 0;
+        while (l < 2) {
+            if (l == 0) {
+                l = l + 1;
+                i = i + 1;
+                continue;
+            }
+
+            if (l == 1) {
+                l = l + 2;
+                i = i + 2;
+                continue;
+            }
+        }
+        return i;
+    }
+    """))
+
+    result = st_interpret.interpret_function(st.AST(functions=[function]), 'f')
+    assert result == 3

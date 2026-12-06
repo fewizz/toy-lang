@@ -1,0 +1,64 @@
+import st
+import hir
+import src_to_st
+import st_to_hir
+
+
+def test_hir_while_loop_continue():
+    function, _ = src_to_st.try_parse_function(list("""
+    int f() {
+        int i = 0;
+        while (i < 2) {
+            i = i + 1;
+            if (i > 0) {
+                continue;
+            }
+            i = i + 2;
+        }
+        return i;
+    }
+    """))
+
+    hir_functions = st_to_hir.ast_to_hir(st.AST(functions=[function]))
+    bb = hir_functions[0].base_blocks
+
+    op, = bb[0].operations
+    assert isinstance(op, hir.Assignment)
+    assert op.value == hir.Literal(0)
+
+    op, = bb[1].operations  # `continue` should jump here
+    assert isinstance(op, hir.Assignment)
+    assert isinstance(op.value, hir.BinaryOperation)
+
+    op_0, op_1 = bb[2].operations
+    assert isinstance(op_0, hir.Assignment)
+    assert isinstance(op_1, hir.Assignment)
+
+    op = bb[3].operations
+    assert len(bb[3].operations) == 0
+    jump = bb[3].jump
+    assert isinstance(jump, hir.UnconditionalJump)
+    assert jump.bb is bb[1]
+
+
+def test_hir_return_from_while_loop():
+    function, _ = src_to_st.try_parse_function(list("""
+    int f() {
+        while (1) {
+            return 0;
+        }
+        return 1;
+    }
+    """))
+
+    hir_functions = st_to_hir.ast_to_hir(st.AST(functions=[function]))
+    bb = hir_functions[0].base_blocks
+
+    assert len(bb[0].operations) == 0
+    assert isinstance(bb[0].jump, hir.ConditionalJump)
+
+    assert len(bb[1].operations) == 0
+    assert isinstance(bb[1].jump, hir.Return)
+
+    assert len(bb[2].operations) == 0
+    assert isinstance(bb[2].jump, hir.Return)

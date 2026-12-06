@@ -1,5 +1,5 @@
 from typing import Any
-from . import st
+import st
 
 
 def interpret_expression(ast: st.AST, expression: st.Expression, scopes: list[dict[str, Any]]) -> Any:
@@ -56,6 +56,14 @@ class ReturnValue(Exception):
     ...
 
 
+class LoopContinue(Exception):
+    ...
+
+
+class LoopBreak(Exception):
+    ...
+
+
 def interpret_statements(ast: st.AST, statements: list[st.Statement], scopes: list[dict[str, Any]]):
     scopes.append(dict[str, Any]())
 
@@ -80,12 +88,24 @@ def interpret_statements(ast: st.AST, statements: list[st.Statement], scopes: li
                 raise RuntimeError(f'No variable "{s.name}" is defined')
         elif isinstance(s, st.WhileLoop):
             while interpret_expression(ast, s.expression, scopes):
-                interpret_statements(ast, s.body, scopes)
+                try:
+                    interpret_statements(ast, s.body, scopes)
+                except LoopContinue:
+                    continue
+                except LoopBreak:
+                    break
         elif isinstance(s, st.DoWhileLoop):
             while True:
-                interpret_statements(ast, s.body, scopes)
-                if not interpret_expression(ast, s.expression, scopes):
+                try:
+                    interpret_statements(ast, s.body, scopes)
+                    if not interpret_expression(ast, s.expression, scopes):
+                        break
+                except LoopContinue:
+                    continue
+                except LoopBreak:
                     break
+        elif isinstance(s, st.LoopContinue):
+            ...
         elif isinstance(s, st.Expression):
             interpret_expression(ast, s, scopes)
         elif isinstance(s, st.Return):

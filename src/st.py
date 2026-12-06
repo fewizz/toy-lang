@@ -75,6 +75,11 @@ class LoopBreak(Statement):
 
 
 @dataclass
+class LoopContinue(Statement):
+    ...
+
+
+@dataclass
 class Return(Statement):
     expression: Expression | None
 

@@ -49,7 +49,11 @@ def ast_to_hir(a: st.AST):
             else:
                 raise NotImplementedError(type(s))
 
-        def parse_statement(s: st.Statement, post_loop_bb: hir.BaseBlock | None = None):
+        def parse_statement(
+            s: st.Statement,
+            pre_loop_bb: hir.BaseBlock | None = None,
+            post_loop_bb: hir.BaseBlock | None = None
+        ):
             nonlocal base_block
 
             if isinstance(s, st.VariableDeclaration) or isinstance(s, st.Assignment):
@@ -73,24 +77,29 @@ def ast_to_hir(a: st.AST):
                 else:
                     base_block.jump = hir.Return()
             elif isinstance(s, st.WhileLoop):
-                condition_bb = hir.BaseBlock(operations=[], jump=hir.Jump())
+                if len(base_block.operations) == 0:
+                    condition_bb = base_block
+                else:
+                    condition_bb = hir.BaseBlock(operations=[], jump=hir.Jump())
+                    base_block.jump = hir.UnconditionalJump(condition_bb)
+
+                    base_blocks.append(condition_bb)
+                    base_block = condition_bb
+
                 loop_bb = hir.BaseBlock(operations=[], jump=hir.Jump())
                 _post_loop_bb = hir.BaseBlock(operations=[], jump=hir.Jump())
 
-                base_block.jump = hir.UnconditionalJump(condition_bb)
-
-                base_blocks.append(condition_bb)
-                base_block = condition_bb
                 base_block.jump = hir.ConditionalJump(
-                    value=parse_expression(s.expression),
+                    value=var_or_literal(parse_expression(s.expression)),
                     true_bb=loop_bb,
                     false_bb=_post_loop_bb
                 )
 
                 base_blocks.append(loop_bb)
                 base_block = loop_bb
-                parse_statements(s.body, post_loop_bb=_post_loop_bb)
-                base_block.jump = hir.UnconditionalJump(condition_bb)
+                parse_statements(s.body, pre_loop_bb=condition_bb, post_loop_bb=_post_loop_bb)
+                if not isinstance(base_block.jump, hir.Return):
+                    base_block.jump = hir.UnconditionalJump(condition_bb)
 
                 base_blocks.append(_post_loop_bb)
                 base_block = _post_loop_bb
@@ -101,11 +110,11 @@ def ast_to_hir(a: st.AST):
                 base_block.jump = hir.UnconditionalJump(loop_bb)
                 base_blocks.append(loop_bb)
                 base_block = loop_bb
-                parse_statements(s.body, post_loop_bb=_post_loop_bb)
+                parse_statements(s.body, pre_loop_bb=loop_bb, post_loop_bb=_post_loop_bb)
                 base_block.jump = hir.UnconditionalJump(loop_bb)
 
                 base_block.jump = hir.ConditionalJump(
-                    value=parse_expression(s.expression),
+                    value=var_or_literal(parse_expression(s.expression)),
                     true_bb=loop_bb,
                     false_bb=_post_loop_bb
                 )
@@ -116,6 +125,10 @@ def ast_to_hir(a: st.AST):
                 assert post_loop_bb
                 base_block.jump = hir.UnconditionalJump(post_loop_bb)
                 base_block = hir.BaseBlock(operations=[], jump=hir.Jump())
+            elif isinstance(s, st.LoopContinue):
+                assert pre_loop_bb
+                base_block.jump = hir.UnconditionalJump(pre_loop_bb)
+                base_block = hir.BaseBlock(operations=[], jump=hir.Jump())
             elif isinstance(s, st.Conditional):
                 post_conditional_bb = hir.BaseBlock(operations=[], jump=hir.Jump())
                 true_bb = hir.BaseBlock(operations=[], jump=hir.Jump())
@@ -125,21 +138,21 @@ def ast_to_hir(a: st.AST):
                     false_bb = None
 
                 base_block.jump = hir.ConditionalJump(
-                    value=parse_expression(s.expression),
+                    value=var_or_literal(parse_expression(s.expression)),
                     true_bb=true_bb,
                     false_bb=false_bb if false_bb is not None else post_conditional_bb
                 )
 
                 base_blocks.append(true_bb)
                 base_block = true_bb
-                parse_statements(s.true_body, post_loop_bb=post_loop_bb)
+                parse_statements(s.true_body, pre_loop_bb=pre_loop_bb, post_loop_bb=post_loop_bb)
                 if not isinstance(base_block.jump, hir.Return):
                     base_block.jump = hir.UnconditionalJump(post_conditional_bb)
 
                 if false_bb:
                     base_blocks.append(false_bb)
                     base_block = false_bb
-                    parse_statements(s.false_body, post_loop_bb=post_loop_bb)
+                    parse_statements(s.false_body, pre_loop_bb=pre_loop_bb, post_loop_bb=post_loop_bb)
                     if not isinstance(base_block.jump, hir.Return):
                         base_block.jump = hir.UnconditionalJump(post_conditional_bb)
 
@@ -148,11 +161,15 @@ def ast_to_hir(a: st.AST):
             else:
                 raise NotImplementedError(type(s))
 
-        def parse_statements(statements: list[st.Statement], post_loop_bb: hir.BaseBlock | None):
+        def parse_statements(
+            statements: list[st.Statement],
+            pre_loop_bb: hir.BaseBlock | None,
+            post_loop_bb: hir.BaseBlock | None
+        ):
             for s in statements:
-                parse_statement(s, post_loop_bb=post_loop_bb)
+                parse_statement(s, pre_loop_bb=pre_loop_bb, post_loop_bb=post_loop_bb)
 
-        parse_statements(f.body, None)
+        parse_statements(f.body, None, None)
         if not isinstance(base_block.jump, hir.Return):
             base_block.jump = hir.Return()
 

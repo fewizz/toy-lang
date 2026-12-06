@@ -182,6 +182,13 @@ def try_parse_statement(chars: list[str]) -> tuple[st.Statement, list[str]]:
 
             return st.LoopBreak(), chars
 
+        if first_id == 'continue':
+            chars = try_skip_whitespaces(chars, allow_empty=True)
+            assert chars[0] == ';', chars[0]
+            chars = chars[1:]
+
+            return st.LoopContinue(), chars
+
         if first_id == 'return':
             expression, chars = try_parse_expression(chars)
             chars = try_skip_whitespaces(chars, allow_empty=True)

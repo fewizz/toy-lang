@@ -56,7 +56,7 @@ class BaseBlock:
 
 @dataclass
 class ConditionalJump(Jump):
-    value: Expression
+    value: Literal | Variable
     true_bb: BaseBlock
     false_bb: BaseBlock
 
