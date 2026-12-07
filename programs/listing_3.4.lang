@@ -1,0 +1,19 @@
+int main() {
+    while (0) {
+        if (0) {
+            if (1) {
+                continue;
+            }
+        }
+        else {
+            int f = 0;
+        }
+        break;
+    }
+    else {
+        int x = 0;
+    }
+
+    int i = 0;
+    return i;
+}

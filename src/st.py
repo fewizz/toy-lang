@@ -61,6 +61,7 @@ class Scope(Statement):
 class WhileLoop(Statement):
     expression: Expression
     body: list[Statement]
+    false_body: list[Statement]
 
 
 @dataclass

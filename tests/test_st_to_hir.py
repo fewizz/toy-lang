@@ -62,3 +62,32 @@ def test_hir_return_from_while_loop():
 
     assert len(bb[2].operations) == 0
     assert isinstance(bb[2].jump, hir.Return)
+
+
+def test_hir_while_loop_break():
+    function, _ = src_to_st.try_parse_function(list("""
+    int f() {
+        int i = 0;
+        while (1) {
+            i = 42;
+            break;
+        }
+        return i;
+    }
+    """))
+
+    hir_functions = st_to_hir.ast_to_hir(st.AST(functions=[function]))
+    bb = hir_functions[0].base_blocks
+
+    op, = bb[0].operations
+    assert isinstance(op, hir.Assignment)
+
+    assert len(bb[1].operations) == 0
+    assert isinstance(bb[1].jump, hir.ConditionalJump)
+
+    op, = bb[2].operations
+    assert isinstance(op, hir.Assignment)
+    assert isinstance(bb[2].jump, hir.UnconditionalJump)
+
+    assert len(bb[3].operations) == 0
+    assert isinstance(bb[3].jump, hir.Return)

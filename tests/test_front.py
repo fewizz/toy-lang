@@ -127,3 +127,26 @@ def test_continue_in_while_loop():
 
     result = st_interpret.interpret_function(st.AST(functions=[function]), 'f')
     assert result == 3
+
+
+def test_while_loop_else():
+    function, _ = src_to_st.try_parse_function(list("""
+    int f() {
+        int i = 0;
+        while (i < 2) {
+            i = i + 1;
+
+            if (i == 3) {
+                break;
+            }
+        }
+        else {
+            i = i + 40;
+        }
+
+        return i;
+    }
+    """))
+
+    result = st_interpret.interpret_function(st.AST(functions=[function]), 'f')
+    assert result == 42

@@ -94,6 +94,9 @@ def interpret_statements(ast: st.AST, statements: list[st.Statement], scopes: li
                     continue
                 except LoopBreak:
                     break
+            else:
+                if s.false_body:
+                    interpret_statements(ast, s.false_body, scopes)
         elif isinstance(s, st.DoWhileLoop):
             while True:
                 try:

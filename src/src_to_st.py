@@ -152,7 +152,23 @@ def try_parse_statement(chars: list[str]) -> tuple[st.Statement, list[str]]:
 
             body, chars = try_parse_statements_body(chars)
 
-            return st.WhileLoop(expression=expression, body=body), chars
+            chars = try_skip_whitespaces(chars, allow_empty=True)
+
+            has_else = False
+            false_body = []
+
+            try:
+                next_id, next_chars = try_parse_identifier(chars)
+                if next_id == 'else':
+                    chars = next_chars
+                    has_else = True
+            except ParsingException:
+                ...
+
+            if has_else:
+                false_body, chars = try_parse_statements_body(chars)
+
+            return st.WhileLoop(expression=expression, body=body, false_body=false_body), chars
 
         if first_id == 'do':
             body, chars = try_parse_statements_body(chars)
