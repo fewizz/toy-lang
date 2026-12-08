@@ -8,7 +8,7 @@ def ast_to_hir(a: st.AST):
     for f in a.functions:
         base_blocks = list[hir.BaseBlock]()
 
-        mapping = dict[st.Expression, hir.Expression]()
+        variables = {p.name: hir.Variable(p.name) for p in f.parameters}
         variables_idx = 0
 
         base_block = hir.BaseBlock(operations=[], jump=hir.Jump())
@@ -17,21 +17,19 @@ def ast_to_hir(a: st.AST):
         def var_or_literal(e: hir.Expression):
             nonlocal variables_idx
             if not isinstance(e, hir.Variable) and not isinstance(e, hir.Literal):
-                var = hir.Variable(name=f'%{variables_idx}')
+                name = f'%{variables_idx}'
+                variable = hir.Variable(name=name)
+                variables[name] = variable
                 variables_idx += 1
-                base_block.operations.append(hir.Assignment(var, e))
-                e = var
+                base_block.operations.append(hir.Assignment(variable, e))
+                e = variable
             return e
 
         def parse_expression(s: st.Expression) -> hir.Expression:
             if isinstance(s, st.Literal):
-                result = hir.Literal(value=s.value)
-                mapping[s] = result
-                return result
+                return hir.Literal(value=s.value)
             elif isinstance(s, st.VariableReference):
-                result = hir.Variable(name=s.name)
-                mapping[s] = result
-                return result
+                return variables[s.name]
             elif isinstance(s, st.BinaryOp):
                 left_expression = var_or_literal(parse_expression(s.left))
                 right_expression = var_or_literal(parse_expression(s.right))
@@ -57,8 +55,12 @@ def ast_to_hir(a: st.AST):
             nonlocal base_block
 
             if isinstance(s, st.VariableDeclaration) or isinstance(s, st.Assignment):
-                variable = hir.Variable(name=s.name)
-                mapping[s.expression] = variable
+                if isinstance(s, st.VariableDeclaration):
+                    variable = hir.Variable(name=s.name)
+                    variables[s.name] = variable
+                else:
+                    variable = variables[s.name]
+
                 expression = parse_expression(s.expression)
                 base_block.operations.append(hir.Assignment(
                     dst=variable,
