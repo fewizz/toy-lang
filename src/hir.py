@@ -114,7 +114,7 @@ class Assignment(Operation):
             self.value.replace_variable_ref(a, b)
 
 
-class Jump():
+class Jump(ABC):
 
     @abstractmethod
     def variable_refs(self) -> Generator[Variable, None, None]:
@@ -176,6 +176,10 @@ class UnconditionalJump(Jump):
     @override
     def variable_refs(self) -> Generator[Variable, None, None]:
         yield from []
+
+    @override
+    def replace_variable_ref(self, a: Variable, b: Variable) -> None:
+        ...
 
 
 @dataclass
