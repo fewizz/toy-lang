@@ -37,13 +37,29 @@ class SrcCursor():
     def skip_n_chars(self, n: int):
         self.chars = self.chars[n:]
 
+    def pop_if_starts_with(self, s: str):
+        ln = len(s)
+        if self.chars[:ln] == list(s):
+            self.chars = self.chars[ln:]
+            return True
+        return False
+
+    def starts_with(self, s: str):
+        ln = len(s)
+        return self.chars[:ln] == list(s)
+
+    def pop(self, s: str):
+        ln = len(s)
+        if self.chars[:ln] == list(s):
+            self.chars = self.chars[ln:]
+        else:
+            raise RuntimeError()
+
 
 def try_parse_expression(cursor: SrcCursor) -> st.Expression:
     cursor.try_skip_whitespaces(allow_empty=True)
 
-    minus_sign = cursor.chars[0] == '-'
-    if minus_sign:
-        cursor.skip_n_chars(1)
+    minus_sign = cursor.pop_if_starts_with('-')
 
     digits_count = 0
     for ch in cursor.chars:
@@ -58,22 +74,19 @@ def try_parse_expression(cursor: SrcCursor) -> st.Expression:
             value = -value
         expression = st.Literal(value)
         cursor.skip_n_chars(digits_count)
-    elif cursor.chars[0] == '(':
-        cursor.skip_n_chars(1)
+    elif cursor.pop_if_starts_with('('):
         expression = try_parse_expression(cursor)
         cursor.try_skip_whitespaces(allow_empty=True)
-        assert cursor.chars[0] == ')'
-        cursor.skip_n_chars(1)
+        cursor.pop(')')
     else:
         id = cursor.try_parse_identifier()
-        if cursor.chars[0] == '(':
-            cursor.skip_n_chars(1)
+        if cursor.pop_if_starts_with('('):
 
             args = list[st.Expression]()
             first = True
             while True:
                 cursor.try_skip_whitespaces(allow_empty=True)
-                if cursor.chars[0] == ')':
+                if cursor.starts_with(')'):
                     break
 
                 if first:
@@ -118,7 +131,7 @@ def try_parse_statement(cursor: SrcCursor) -> st.Statement:
     try:
         cursor.try_skip_whitespaces(allow_empty=True)
 
-        if cursor.chars[0] == '{':
+        if cursor.starts_with('{'):
             body = try_parse_statements_body(cursor)
             return st.Scope(body=body)
 
@@ -126,12 +139,10 @@ def try_parse_statement(cursor: SrcCursor) -> st.Statement:
         cursor.try_skip_whitespaces(allow_empty=True)
 
         if first_id == 'if':
-            assert cursor.chars[0] == '('
-            cursor.skip_n_chars(1)
+            cursor.pop('(')
             expression = try_parse_expression(cursor)
             cursor.try_skip_whitespaces(allow_empty=True)
-            assert cursor.chars[0] == ')', cursor.chars[0]
-            cursor.skip_n_chars(1)
+            cursor.pop(')')
 
             true_body = try_parse_statements_body(cursor)
 
@@ -155,12 +166,10 @@ def try_parse_statement(cursor: SrcCursor) -> st.Statement:
             return st.Conditional(expression=expression, true_body=true_body, false_body=false_body)
 
         if first_id == 'while':
-            assert cursor.chars[0] == '('
-            cursor.skip_n_chars(1)
+            cursor.pop('(')
             expression = try_parse_expression(cursor)
             cursor.try_skip_whitespaces(allow_empty=True)
-            assert cursor.chars[0] == ')', cursor.chars[0]
-            cursor.skip_n_chars(1)
+            cursor.pop(')')
 
             body = try_parse_statements_body(cursor)
 
@@ -190,90 +199,73 @@ def try_parse_statement(cursor: SrcCursor) -> st.Statement:
             id = cursor.try_parse_identifier()
             assert id == 'while'
             cursor.try_skip_whitespaces(allow_empty=True)
-            assert cursor.chars[0] == '('
-            cursor.skip_n_chars(1)
+            cursor.pop('(')
             expression = try_parse_expression(cursor)
 
             cursor.try_skip_whitespaces(allow_empty=True)
-            assert cursor.chars[0] == ')', cursor.chars[0]
-            cursor.skip_n_chars(1)
+            cursor.pop(')')
 
             cursor.try_skip_whitespaces(allow_empty=True)
-            assert cursor.chars[0] == ';', cursor.chars[0]
-            cursor.skip_n_chars(1)
+            cursor.pop(';')
 
             return st.DoWhileLoop(body=body, expression=expression)
 
         if first_id == 'break':
             cursor.try_skip_whitespaces(allow_empty=True)
-            assert cursor.chars[0] == ';', cursor.chars[0]
-            cursor.skip_n_chars(1)
+            cursor.pop(';')
 
             return st.LoopBreak()
 
         if first_id == 'continue':
             cursor.try_skip_whitespaces(allow_empty=True)
-            assert cursor.chars[0] == ';', cursor.chars[0]
-            cursor.skip_n_chars(1)
+            cursor.pop(';')
 
             return st.LoopContinue()
 
         if first_id == 'return':
             expression = try_parse_expression(cursor)
             cursor.try_skip_whitespaces(allow_empty=True)
-            assert cursor.chars[0] == ';', cursor.chars[0]
-            cursor.skip_n_chars(1)
+            cursor.pop(';')
             return st.Return(expression=expression)
 
-        if cursor.chars[0] == '=':
-            cursor.skip_n_chars(1)
+        if cursor.pop_if_starts_with('='):
             cursor.try_skip_whitespaces(allow_empty=True)
 
             expression = try_parse_expression(cursor)
             cursor.try_skip_whitespaces(allow_empty=True)
-            if cursor.chars[0] != ';':
-                raise ParsingException()
-            cursor.skip_n_chars(1)
-
+            cursor.pop(';')
             return st.Assignment(name=first_id, expression=expression)
 
         else:
             name = cursor.try_parse_identifier()
             cursor.try_skip_whitespaces(allow_empty=True)
-            if cursor.chars[0] != '=':
-                raise ParsingException(f'Expected "=", got "{''.join(cursor.chars[:5])}..."')
-            cursor.skip_n_chars(1)
+            cursor.pop('=')
             cursor.try_skip_whitespaces(allow_empty=True)
             expression = try_parse_expression(cursor)
             cursor.try_skip_whitespaces(allow_empty=True)
-            if cursor.chars[0] != ';':
-                raise ParsingException()
-            cursor.skip_n_chars(1)
+            cursor.pop(';')
 
             return st.VariableDeclaration(type=first_id, name=name, expression=expression)
 
     except ParsingException:
         cursor.chars = initial_chars.chars
         expression = try_parse_expression(cursor)
-        assert cursor.chars[0] == ';', cursor.chars[:20]
-        cursor.skip_n_chars(1)
+        cursor.pop(';')
         return expression
 
 
 def try_parse_statements_body(cursor: SrcCursor) -> list[st.Statement]:
     cursor.try_skip_whitespaces(allow_empty=True)
-    if cursor.chars[0] != '{':
-        raise ParsingException(f'expected "|", got "{''.join(cursor.chars[:5])}..."')
-    cursor.skip_n_chars(1)
+    cursor.pop('{')
+
     cursor.try_skip_whitespaces(allow_empty=True)
 
     body = list[st.Statement]()
-    while cursor.chars[0] != '}':
+    while not cursor.pop_if_starts_with('}'):
         statement = try_parse_statement(cursor)
         body.append(statement)
         cursor.try_skip_whitespaces(allow_empty=True)
 
-    cursor.skip_n_chars(1)
     return body
 
 
@@ -284,22 +276,17 @@ def try_parse_function(cursor: SrcCursor):
     function_name = cursor.try_parse_identifier()
     cursor.try_skip_whitespaces(allow_empty=True)
 
-    if cursor.chars[0] != '(':
-        raise ParsingException()
-
-    cursor.skip_n_chars(1)
+    cursor.pop('(')
     cursor.try_skip_whitespaces(allow_empty=True)
 
     parameters = list[st.ParameterNameAndType]()
     first = True
 
-    while cursor.chars[0] != ')':
+    while not cursor.pop_if_starts_with(')'):
         if first:
             first = False
         else:
-            if cursor.chars[0] != ',':
-                raise ParsingException()
-            cursor.skip_n_chars(1)
+            cursor.pop(',')
             cursor.try_skip_whitespaces(allow_empty=True)
 
         type = cursor.try_parse_identifier()
@@ -309,8 +296,6 @@ def try_parse_function(cursor: SrcCursor):
         cursor.try_skip_whitespaces(allow_empty=True)
 
         parameters.append(st.ParameterNameAndType(name=name, type=type))
-
-    cursor.skip_n_chars(1)
 
     body = try_parse_statements_body(cursor)
 
