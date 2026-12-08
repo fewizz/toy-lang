@@ -62,7 +62,7 @@ def hir_function_ssa(function: hir.Function):
             function.base_blocks[bb_idx].operations.insert(0, hir.Assignment(
                 dst=hir.Variable(name=v[0].var.name),
                 value=hir.FunctionCall(
-                    name='Ф', arguments=[hir.Variable(f'BB{v.bb_idx}::{v.var.name}') for v in v]
+                    name='Ф', arguments=[hir.Variable(f'{v.var.name}@{v.bb_idx}') for v in v]
                 )
             ))
 

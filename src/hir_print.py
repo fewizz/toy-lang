@@ -25,16 +25,16 @@ def print_function_hir(function: hir.Function):
             raise NotImplementedError(type(e))
 
     for idx, bb in enumerate(function.base_blocks):
-        print(f'BB{idx}:')
+        print(f'{idx}:')
         for op in bb.operations:
             print('\t'+print_op(op))
 
         if isinstance(bb.jump, hir.ConditionalJump):
             true_bb_idx = function.base_blocks.index(bb.jump.true_bb)
             false_bb_idx = function.base_blocks.index(bb.jump.false_bb)
-            print(f'\tgoto {print_expr(bb.jump.value)} ? BB{true_bb_idx} : BB{false_bb_idx}')
+            print(f'\tgoto {print_expr(bb.jump.value)} ? @{true_bb_idx} : @{false_bb_idx}')
         elif isinstance(bb.jump, hir.UnconditionalJump):
-            print(f'\tgoto BB{function.base_blocks.index(bb.jump.bb)}')
+            print(f'\tgoto @{function.base_blocks.index(bb.jump.bb)}')
         elif isinstance(bb.jump, hir.Return):
             if bb.jump.value is not None:
                 print(f'\treturn {print_expr(bb.jump.value)}')

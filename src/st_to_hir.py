@@ -65,6 +65,8 @@ def ast_function_to_hir(function: st.Function):
 
         if isinstance(s, st.VariableDeclaration) or isinstance(s, st.Assignment):
             if isinstance(s, st.VariableDeclaration):
+                if s.name in variables:
+                    raise RuntimeError(f'variable "{s.name}" is already declared')
                 variable = hir.Variable(name=s.name)
                 variables[s.name] = variable
             else:

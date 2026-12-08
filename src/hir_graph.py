@@ -151,7 +151,7 @@ def _can_see_a_from_b(edges_info: EdgesInfo, a: int, b: int):
             elif idx == a:
                 ...
             else:
-                next_parents.update(edges_info.preds_by_succ[idx])
+                next_parents.update(edges_info.preds_by_succ.get(idx) or [])
 
         next_parents = {i for i in next_parents if i not in handled_indices}
         parents = next_parents
