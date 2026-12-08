@@ -19,7 +19,7 @@ def print_function_hir(function: hir.Function):
         if isinstance(e, hir.FunctionCall):
             args_str = ', '.join(print_expr(a) for a in e.arguments)
             return f'{e.name}({args_str})'
-        elif isinstance(e, hir.BinaryOperation):
+        elif isinstance(e, hir.BinaryOperator):
             return f'{print_expr(e.left_operand)} {e.op} {print_expr(e.right_operand)}'
         else:
             raise NotImplementedError(type(e))

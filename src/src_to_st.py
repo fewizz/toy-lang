@@ -288,9 +288,10 @@ def try_parse_function(chars: list[str]):
             chars = chars[1:]
             chars = try_skip_whitespaces(chars, allow_empty=True)
 
-        name, chars = try_parse_identifier(chars)
-        chars = try_skip_whitespaces(chars, allow_empty=False)
         type, chars = try_parse_identifier(chars)
+        chars = try_skip_whitespaces(chars, allow_empty=False)
+
+        name, chars = try_parse_identifier(chars)
         chars = try_skip_whitespaces(chars, allow_empty=True)
 
         parameters.append(st.ParameterNameAndType(name=name, type=type))

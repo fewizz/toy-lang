@@ -28,7 +28,7 @@ def test_hir_while_loop_continue():
 
     op, = bb[1].operations  # `continue` should jump here
     assert isinstance(op, hir.Assignment)
-    assert isinstance(op.value, hir.BinaryOperation)
+    assert isinstance(op.value, hir.BinaryOperator)
 
     op_0, op_1 = bb[2].operations
     assert isinstance(op_0, hir.Assignment)
