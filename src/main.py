@@ -90,6 +90,11 @@ def main():
 
         hir = ast_to_hir(tree)
 
+        for f in hir:
+            print(f'\t{f.name}():')
+            print_function_hir(f)
+            print('')
+
         functions_graph(hir)
 
         for f in hir:

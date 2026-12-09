@@ -108,7 +108,9 @@ def interpret_statements(ast: st.AST, statements: list[st.Statement], scopes: li
                 except LoopBreak:
                     break
         elif isinstance(s, st.LoopContinue):
-            ...
+            raise LoopContinue()
+        elif isinstance(s, st.LoopBreak):
+            raise LoopBreak()
         elif isinstance(s, st.Expression):
             interpret_expression(ast, s, scopes)
         elif isinstance(s, st.Return):

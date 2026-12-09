@@ -131,13 +131,13 @@ class BaseBlock:
     instructions: list[Instruction]
     jump: Jump
 
-    def defined_variables(self):
-        result = list[Variable]()
+    def last_variable_defs(self) -> list[Variable]:
+        result = dict[str, Variable]()
         for insn in self.instructions:
             if isinstance(insn, Assignment):
-                if insn.dst not in result:
-                    result.append(insn.dst)
-        return result
+                if insn.dst.name not in result:
+                    result[insn.dst.name] = insn.dst
+        return list(result.values())
 
     def variable_refs(self):
         result = list[Variable]()
@@ -148,6 +148,26 @@ class BaseBlock:
         for v in self.jump.variable_refs():
             if v not in result:
                 result.append(v)
+        return result
+
+    def variable_refs_before_assignment(self):
+        result = list[Variable]()
+        assigned = set[str]()
+
+        for insn in self.instructions:
+            for v in insn.variable_refs():
+                if v not in result:
+                    if v.name not in assigned:
+                        result.append(v)
+
+            if isinstance(insn, Assignment):
+                assigned.add(insn.dst.name)
+
+        for v in self.jump.variable_refs():
+            if v not in result:
+                if v.name not in assigned:
+                    result.append(v)
+
         return result
 
     def replace_variable_refs_before_assignment(self, a: Variable, b: Variable):
@@ -224,10 +244,10 @@ class Function:
     name: str
     base_blocks: list[BaseBlock]
 
-    def defined_varialbles(self):
+    def last_variable_defs(self):
         result = list[Variable]()
         for bb in self.base_blocks:
-            for v in bb.defined_variables():
+            for v in bb.last_variable_defs():
                 if v not in result:
                     result.append(v)
         return result

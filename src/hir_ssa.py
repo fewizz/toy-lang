@@ -11,8 +11,8 @@ class BBIdxAndVariable:
 
 @dataclass
 class VarialbeUsageInfo:
-    defines: list[hir.Variable]
-    references: list[hir.Variable]
+    defs: list[hir.Variable]
+    refs: list[hir.Variable]
     sees: list[BBIdxAndVariable]
 
 
@@ -25,12 +25,12 @@ def hir_function_ssa(function: hir.Function):
 
     for bb_idx, bb in enumerate(function.base_blocks):
         variables_per_bb[bb_idx] = VarialbeUsageInfo(
-            defines=bb.defined_variables(),
-            references=bb.variable_refs(),
+            defs=bb.last_variable_defs(),
+            refs=bb.variable_refs_before_assignment(),
             sees=[]
         )
 
-    all_defined_variables = function.defined_varialbles()
+    all_defined_variables = function.last_variable_defs()
 
     for b_idx, bb in enumerate(function.base_blocks):
 
@@ -41,28 +41,27 @@ def hir_function_ssa(function: hir.Function):
 
             for a_idx in edges_info.preds(b_idx, skip_predecessors_of=lambda idx: idx in handled):
                 a_vars = variables_per_bb[a_idx]
-                d = next((a_var for a_var in a_vars.defines if a_var.name == v.name), None)
+                d = next((a_var for a_var in a_vars.defs if a_var.name == v.name), None)
                 if d is not None:
                     handled.add(a_idx)
                     b_vars.sees.append(BBIdxAndVariable(a_idx, d))
 
     for bb_idx, bb_vars in variables_per_bb.items():
-
-        var_by_name = dict[str, list[BBIdxAndVariable]]()
-        used_variables = {v.name for v in bb_vars.references}
+        vars_by_name = dict[str, list[BBIdxAndVariable]]()
+        used_variables = {v.name for v in bb_vars.refs}
 
         for sees in bb_vars.sees:
             if sees.var.name in used_variables:
-                var_by_name.setdefault(sees.var.name, []).append(sees)
+                vars_by_name.setdefault(sees.var.name, []).append(sees)
 
-        for v in var_by_name.values():
-            if len(v) < 2:
+        for v in vars_by_name.values():
+            if len(v) < 1:
                 continue
 
             function.base_blocks[bb_idx].instructions.insert(0, hir.Assignment(
                 dst=hir.Variable(name=v[0].var.name),
                 value=hir.FunctionCall(
-                    name='Ф', arguments=[hir.Variable(f'{v.var.name}@{v.bb_idx}') for v in v]
+                    name='φ', arguments=[hir.Variable(f'{v.var.name}@{v.bb_idx}') for v in v]
                 )
             ))
 

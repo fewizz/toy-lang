@@ -150,3 +150,28 @@ def test_while_loop_else():
 
     result = st_interpret.interpret_function(st.AST(functions=[function]), 'f')
     assert result == 42
+
+
+def test_if_else_inside_do_while_loop():
+    function = src_to_st.try_parse_function(src_to_st.SrcCursor("""
+    int f() {
+        int i = 0;
+        do {
+            if (i == 0) {
+                i = i + 4;
+            }
+            else {
+                break;
+            }
+
+            i = i + 2;
+        } while(1);
+
+        i = i + 2;
+
+        return i;
+    }
+    """))
+
+    result = st_interpret.interpret_function(st.AST(functions=[function]), 'f')
+    assert result == 8

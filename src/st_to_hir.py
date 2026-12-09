@@ -1,5 +1,18 @@
 import st
 import hir
+from typing import Generator, final, override
+
+
+@final
+class _JumpNotSet(hir.Jump):
+
+    @override
+    def variable_refs(self) -> Generator[hir.Variable, None, None]:
+        raise RuntimeError()
+
+    @override
+    def replace_variable_ref(self, a: hir.Variable, b: hir.Variable) -> None:
+        raise RuntimeError()
 
 
 def ast_to_hir(a: st.AST):
@@ -17,7 +30,7 @@ def ast_function_to_hir(function: st.Function):
     variables = {p.name: hir.Variable(p.name) for p in function.parameters}
     variables_idx = 0
 
-    base_block = hir.BaseBlock(instructions=[], jump=hir.Return())
+    base_block = hir.BaseBlock(instructions=[], jump=_JumpNotSet())
     base_blocks.append(base_block)
 
     def var_or_literal(e: hir.Expression):
@@ -93,16 +106,16 @@ def ast_function_to_hir(function: st.Function):
             if len(base_block.instructions) == 0:
                 condition_bb = base_block
             else:
-                condition_bb = hir.BaseBlock(instructions=[], jump=hir.Return())
+                condition_bb = hir.BaseBlock(instructions=[], jump=_JumpNotSet())
                 base_block.jump = hir.UnconditionalJump(condition_bb)
 
                 base_blocks.append(condition_bb)
                 base_block = condition_bb
 
-            loop_bb = hir.BaseBlock(instructions=[], jump=hir.Return())
-            _post_loop_bb = hir.BaseBlock(instructions=[], jump=hir.Return())
+            loop_bb = hir.BaseBlock(instructions=[], jump=_JumpNotSet())
+            _post_loop_bb = hir.BaseBlock(instructions=[], jump=_JumpNotSet())
             if s.false_body:
-                false_bb = hir.BaseBlock(instructions=[], jump=hir.Return())
+                false_bb = hir.BaseBlock(instructions=[], jump=_JumpNotSet())
             else:
                 false_bb = None
 
@@ -127,8 +140,8 @@ def ast_function_to_hir(function: st.Function):
             base_blocks.append(_post_loop_bb)
             base_block = _post_loop_bb
         elif isinstance(s, st.DoWhileLoop):
-            loop_bb = hir.BaseBlock(instructions=[], jump=hir.Return())
-            _post_loop_bb = hir.BaseBlock(instructions=[], jump=hir.Return())
+            loop_bb = hir.BaseBlock(instructions=[], jump=_JumpNotSet())
+            _post_loop_bb = hir.BaseBlock(instructions=[], jump=_JumpNotSet())
 
             base_block.jump = hir.UnconditionalJump(loop_bb)
             base_blocks.append(loop_bb)
@@ -147,16 +160,17 @@ def ast_function_to_hir(function: st.Function):
         elif isinstance(s, st.LoopBreak):
             assert post_loop_bb
             base_block.jump = hir.UnconditionalJump(post_loop_bb)
-            base_block = hir.BaseBlock(instructions=[], jump=hir.Return())
+            base_block = hir.BaseBlock(instructions=[], jump=_JumpNotSet())
         elif isinstance(s, st.LoopContinue):
             assert pre_loop_bb
             base_block.jump = hir.UnconditionalJump(pre_loop_bb)
-            base_block = hir.BaseBlock(instructions=[], jump=hir.Return())
+            base_block = hir.BaseBlock(instructions=[], jump=_JumpNotSet())
         elif isinstance(s, st.Conditional):
-            post_conditional_bb = hir.BaseBlock(instructions=[], jump=hir.Return())
-            true_bb = hir.BaseBlock(instructions=[], jump=hir.Return())
+            post_conditional_bb = hir.BaseBlock(instructions=[], jump=_JumpNotSet())
+            true_bb = hir.BaseBlock(instructions=[], jump=_JumpNotSet())
+
             if s.false_body:
-                false_bb = hir.BaseBlock(instructions=[], jump=hir.Return())
+                false_bb = hir.BaseBlock(instructions=[], jump=_JumpNotSet())
             else:
                 false_bb = None
 

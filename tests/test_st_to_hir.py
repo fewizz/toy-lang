@@ -91,3 +91,45 @@ def test_hir_while_loop_break():
 
     assert len(bb[3].instructions) == 0
     assert isinstance(bb[3].jump, hir.Return)
+
+
+def test_hir_if_else_inside_do_while_loop():
+    function = src_to_st.try_parse_function(src_to_st.SrcCursor("""
+    int f() {
+        int i = 0;
+        do {
+            if (i == 0) {
+                i = i + 4;
+            }
+            else {
+                break;
+            }
+
+            i = i + 2;
+        } while(1);
+
+        i = i + 2;
+
+        return i;
+    }
+    """))
+
+    hir_functions = st_to_hir.ast_to_hir(st.AST(functions=[function]))
+
+    bb = hir_functions[0].base_blocks
+
+    insn, = bb[0].instructions
+    assert isinstance(insn, hir.Assignment)
+    assert bb[0].jump == hir.UnconditionalJump(bb[1])
+
+    insn = bb[1].instructions
+    assert bb[1].jump == hir.ConditionalJump(value=hir.Variable('%0'), true_bb=bb[2], false_bb=bb[3])
+
+    # true body
+    insn, = bb[2].instructions
+    assert isinstance(insn, hir.Assignment)
+    assert bb[2].jump == hir.UnconditionalJump(bb[4])  # после else
+
+    # false body
+    assert len(bb[3].instructions) == 0
+    assert bb[3].jump == hir.UnconditionalJump(bb[5])  # после цикла
