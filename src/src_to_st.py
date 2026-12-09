@@ -9,18 +9,18 @@ class ParsingException(Exception):
 
 @dataclass
 class SrcCursor():
-    _chars: list[str]
+    _src: str
     _pos: int = field(default=0)
 
     def remaining(self):
-        return len(self._chars) - self._pos
+        return len(self._src) - self._pos
 
     def copy(self):
-        return SrcCursor(_chars=self._chars, _pos=self._pos)
+        return SrcCursor(_src=self._src, _pos=self._pos)
 
     def try_skip_whitespaces(self):
         skipped = 0
-        for ch in self._chars[self._pos:]:
+        for ch in self._src[self._pos:]:
             if ch in string.whitespace:
                 skipped += 1
             else:
@@ -37,22 +37,19 @@ class SrcCursor():
 
     def try_parse_identifier(self):
         name = str()
-        for ch in self._chars[self._pos:]:
+        for ch in self._src[self._pos:]:
             if ch in string.ascii_letters + string.digits + '_':
                 name += ch
             else:
                 break
         if len(name) == 0:
-            raise ParsingException(f'Expected identifier, got "{''.join(self._chars[self._pos:][:15])}..."')
+            raise ParsingException(f'Expected identifier, got "{''.join(self._src[self._pos:][:15])}..."')
         self._pos += len(name)
         return name
 
-    def skip_n_chars(self, n: int):
-        self._pos += n
-
     def try_pop(self, s: str):
         ln = len(s)
-        if self._chars[self._pos:][:ln] == list(s):
+        if self._src[self._pos:][:ln] == s:
             self._pos += ln
             return s
         else:
@@ -60,11 +57,11 @@ class SrcCursor():
 
     def starts_with(self, s: str):
         ln = len(s)
-        return self._chars[self._pos:][:ln] == list(s)
+        return self._src[self._pos:][:ln] == s
 
     def pop(self, s: str):
         ln = len(s)
-        if self._chars[self._pos:][:ln] == list(s):
+        if self._src[self._pos:][:ln] == s:
             self._pos += ln
         else:
             raise ParsingException()
@@ -291,9 +288,9 @@ def try_parse_function(cursor: SrcCursor):
     return st.Function(name=function_name, return_type=function_return_type, parameters=parameters, body=body)
 
 
-def parse_ast(chars: list[str]):
+def parse_ast(src: str):
     functions = list[st.Function]()
-    cursor = SrcCursor(_chars=chars)
+    cursor = SrcCursor(_src=src)
 
     while True:
         cursor.try_skip_whitespaces()

@@ -85,9 +85,7 @@ def functions_graph(functions: list[hir.Function]):
 
 def main():
     with open('programs/listing_3.13.lang') as f:
-        chars = list(f.read())
-
-        tree = parse_ast(chars)
+        tree = parse_ast(f.read())
         # interpret_function(tree, 'main')
 
         hir = ast_to_hir(tree)

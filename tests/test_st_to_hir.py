@@ -5,7 +5,7 @@ import st_to_hir
 
 
 def test_hir_while_loop_continue():
-    function = src_to_st.try_parse_function(src_to_st.SrcCursor(list("""
+    function = src_to_st.try_parse_function(src_to_st.SrcCursor("""
     int f() {
         int i = 0;
         while (i < 2) {
@@ -17,7 +17,7 @@ def test_hir_while_loop_continue():
         }
         return i;
     }
-    """)))
+    """))
 
     hir_functions = st_to_hir.ast_to_hir(st.AST(functions=[function]))
     bb = hir_functions[0].base_blocks
@@ -42,14 +42,14 @@ def test_hir_while_loop_continue():
 
 
 def test_hir_return_from_while_loop():
-    function = src_to_st.try_parse_function(src_to_st.SrcCursor(list("""
+    function = src_to_st.try_parse_function(src_to_st.SrcCursor("""
     int f() {
         while (1) {
             return 0;
         }
         return 1;
     }
-    """)))
+    """))
 
     hir_functions = st_to_hir.ast_to_hir(st.AST(functions=[function]))
     bb = hir_functions[0].base_blocks
@@ -65,7 +65,7 @@ def test_hir_return_from_while_loop():
 
 
 def test_hir_while_loop_break():
-    function = src_to_st.try_parse_function(src_to_st.SrcCursor(list("""
+    function = src_to_st.try_parse_function(src_to_st.SrcCursor("""
     int f() {
         int i = 0;
         while (1) {
@@ -74,7 +74,7 @@ def test_hir_while_loop_break():
         }
         return i;
     }
-    """)))
+    """))
 
     hir_functions = st_to_hir.ast_to_hir(st.AST(functions=[function]))
     bb = hir_functions[0].base_blocks
