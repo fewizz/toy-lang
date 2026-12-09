@@ -6,7 +6,7 @@ from hir_graph import (
 )
 from st_to_hir import ast_to_hir
 from src_to_st import parse_ast
-from hir_print import print_function_hir
+from hir_format import format_function
 from hir_interpret import interpret_hir
 
 
@@ -85,25 +85,21 @@ def functions_graph(functions: list[hir.Function]):
 
 
 def main():
-    with open('programs/example.lang') as f:
+    with open('programs/listing_3.13.lang') as f:
         tree = parse_ast(f.read())
         # interpret_function(tree, 'main')
 
         hir = ast_to_hir(tree)
 
-        # for f in hir:
-        #     print(f'\t{f.name}():')
-        #     print_function_hir(f)
-        #     print('')
+        for f in hir:
+            print(format_function(f))
+            print('')
 
-        # functions_graph(hir)
+        functions_graph(hir)
 
-        # for f in hir:
-        #     print(f'\t{f.name}():')
-        #     print_function_hir(f)
-        #     print('')
-
-        interpret_hir(hir, entrypoint='main', args=[])
+        for f in hir:
+            print(format_function(f))
+            print('')
 
 
 if __name__ == '__main__':
