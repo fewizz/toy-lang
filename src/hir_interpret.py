@@ -1,0 +1,85 @@
+import hir
+from typing import Any
+
+
+class NotReturned(Exception):
+    ...
+
+
+def interpret_hir(functions: list[hir.Function], entrypoint: str, args: list[Any]):
+    main = next(f for f in functions if f.name == entrypoint)
+    interpret_function(main, args, functions)
+
+
+def interpret_function(function: hir.Function, args: list[Any], functions: list[hir.Function]) -> Any:
+    vars = dict[str, Any]()
+    for p, a in zip(function.parameters, args):
+        vars[p.name] = a
+
+    def interpret_expression(expression: hir.Expression):
+        if isinstance(expression, hir.BinaryOperator):
+            left = interpret_expression(expression.left_operand)
+            right = interpret_expression(expression.right_operand)
+
+            if expression.op == '+':
+                return left + right
+            elif expression.op == '-':
+                return left - right
+            elif expression.op == '*':
+                return left * right
+            elif expression.op == '/':
+                return left // right
+            elif expression.op == '>':
+                return left > right
+            elif expression.op == '<':
+                return left < right
+            elif expression.op == '==':
+                return left == right
+            elif expression.op == '>>':
+                return left >> right
+            elif expression.op == '<<':
+                return left << right
+            elif expression.op == '&':
+                return left & right
+            elif expression.op == '|':
+                return left | right
+            raise NotImplementedError()
+        elif isinstance(expression, hir.Variable):
+            return vars[expression.name]
+        elif isinstance(expression, hir.Literal):
+            return expression.value
+        elif isinstance(expression, hir.FunctionCall):
+            ...
+        else:
+            raise NotImplementedError()
+
+    bb = function.base_blocks[0]
+
+    while True:
+        for insn in bb.instructions:
+            if isinstance(insn, hir.Assignment):
+                vars[insn.dst.name] = interpret_expression(insn.value)
+            elif isinstance(insn, hir.FunctionCall):
+                args = [interpret_expression(a) for a in insn.arguments]
+                if insn.name == 'print':
+                    print(*args)
+                else:
+                    interpret_function(next(f for f in functions if f.name == insn.name), args, functions)
+            else:
+                raise NotImplementedError()
+
+        if isinstance(bb.jump, hir.UnconditionalJump):
+            bb = bb.jump.bb
+        elif isinstance(bb.jump, hir.ConditionalJump):
+            if interpret_expression(bb.jump.value):
+                bb = bb.jump.true_bb
+            else:
+                bb = bb.jump.false_bb
+        elif isinstance(bb.jump, hir.Return):
+            if bb.jump.value is not None:
+                return interpret_expression(bb.jump.value)
+            return
+        else:
+            raise NotImplementedError()
+
+    raise NotReturned()

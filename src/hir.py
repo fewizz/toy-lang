@@ -240,8 +240,15 @@ class Return(Jump):
 
 
 @dataclass
+class ParameterNameAndType():
+    name: str
+    type: str
+
+
+@dataclass
 class Function:
     name: str
+    parameters: list[ParameterNameAndType]
     base_blocks: list[BaseBlock]
 
     def last_variable_defs(self):

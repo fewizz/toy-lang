@@ -210,4 +210,6 @@ def ast_function_to_hir(function: st.Function):
     if not isinstance(base_block.jump, hir.Return):
         base_block.jump = hir.Return()
 
-    return hir.Function(name=function.name, base_blocks=base_blocks)
+    params = [hir.ParameterNameAndType(name=p.name, type=p.type) for p in function.parameters]
+
+    return hir.Function(name=function.name, parameters=params, base_blocks=base_blocks)

@@ -35,7 +35,7 @@ class SrcCursor():
         if not self.try_skip_whitespaces():
             raise ParsingException()
 
-    def try_parse_identifier(self):
+    def parse_identifier(self):
         name = str()
         for ch in self._src[self._pos:]:
             if ch in string.ascii_letters + string.digits + '_':
@@ -95,7 +95,7 @@ def try_parse_expression(cursor: SrcCursor) -> st.Expression:
         cursor.try_skip_whitespaces()
         cursor.pop(')')
     else:
-        id = cursor.try_parse_identifier()
+        id = cursor.parse_identifier()
         if cursor.try_pop('('):
             args = list[st.Expression]()
             first = True
@@ -142,7 +142,7 @@ def try_parse_statement(cursor: SrcCursor) -> st.Statement:
             body = try_parse_statements_body(cursor)
             return st.Scope(body=body)
 
-        first_id = cursor.try_parse_identifier()
+        first_id = cursor.parse_identifier()
         cursor.try_skip_whitespaces()
 
         if first_id == 'if':
@@ -183,7 +183,7 @@ def try_parse_statement(cursor: SrcCursor) -> st.Statement:
             body = try_parse_statements_body(cursor)
             cursor.try_skip_whitespaces()
 
-            id = cursor.try_parse_identifier()
+            id = cursor.parse_identifier()
             assert id == 'while'
             cursor.try_skip_whitespaces()
             cursor.pop('(')
@@ -224,15 +224,37 @@ def try_parse_statement(cursor: SrcCursor) -> st.Statement:
             return st.Assignment(name=first_id, expression=expression)
 
         else:
-            name = cursor.try_parse_identifier()
-            cursor.try_skip_whitespaces()
-            cursor.pop('=')
-            cursor.try_skip_whitespaces()
-            expression = try_parse_expression(cursor)
+            if cursor.try_pop('('):
+                args = list[st.Expression]()
+                first = True
+                while True:
+                    cursor.try_skip_whitespaces()
+                    if cursor.try_pop(')'):
+                        break
+
+                    if first:
+                        first = False
+                    else:
+                        cursor.pop(',')
+                        cursor.try_skip_whitespaces()
+
+                    exp = try_parse_expression(cursor)
+                    args.append(exp)
+                    cursor.try_skip_whitespaces()
+
+                stmt = st.FunctionCall(name=first_id, arguments=tuple(args))
+            else:
+                name = cursor.parse_identifier()
+                cursor.try_skip_whitespaces()
+                cursor.pop('=')
+                cursor.try_skip_whitespaces()
+                expression = try_parse_expression(cursor)
+                stmt = st.VariableDeclaration(type=first_id, name=name, expression=expression)
+
             cursor.try_skip_whitespaces()
             cursor.pop(';')
 
-            return st.VariableDeclaration(type=first_id, name=name, expression=expression)
+            return stmt
 
     except ParsingException:
         expression = try_parse_expression(cursor)
@@ -257,9 +279,9 @@ def try_parse_statements_body(cursor: SrcCursor) -> list[st.Statement]:
 
 def try_parse_function(cursor: SrcCursor):
     cursor.try_skip_whitespaces()
-    function_return_type = cursor.try_parse_identifier()
+    function_return_type = cursor.parse_identifier()
     cursor.skip_whitespaces()
-    function_name = cursor.try_parse_identifier()
+    function_name = cursor.parse_identifier()
     cursor.try_skip_whitespaces()
 
     cursor.pop('(')
@@ -275,10 +297,10 @@ def try_parse_function(cursor: SrcCursor):
             cursor.pop(',')
             cursor.try_skip_whitespaces()
 
-        type = cursor.try_parse_identifier()
+        type = cursor.parse_identifier()
         cursor.skip_whitespaces()
 
-        name = cursor.try_parse_identifier()
+        name = cursor.parse_identifier()
         cursor.try_skip_whitespaces()
 
         parameters.append(st.ParameterNameAndType(name=name, type=type))
