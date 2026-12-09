@@ -27,7 +27,8 @@ class Variable(Expression):
 
     @override
     def replace_variable_ref(self, a: 'Variable', b: 'Variable') -> None:
-        raise RuntimeError()
+        if a is self:
+            raise RuntimeError('can\'t replace self')
 
 
 @dataclass
@@ -61,13 +62,13 @@ class BinaryOperator(Expression):
 
     @override
     def replace_variable_ref(self, a: 'Variable', b: 'Variable') -> None:
-        if self.left_operand == a:
+        if self.left_operand is a:
             self.left_operand = b
-        if self.right_operand == a:
+        if self.right_operand is a:
             self.right_operand = b
 
 
-class Operation(ABC):
+class Instruction(ABC):
 
     @abstractmethod
     def variable_refs(self) -> Generator[Variable, None, None]:
@@ -79,7 +80,7 @@ class Operation(ABC):
 
 
 @dataclass
-class FunctionCall(Operation, Expression):
+class FunctionCall(Instruction, Expression):
     name: str
     arguments: list[Literal | Variable]
 
@@ -91,14 +92,14 @@ class FunctionCall(Operation, Expression):
     def replace_variable_ref(self, a: 'Variable', b: 'Variable') -> None:
         for i in range(len(self.arguments)):
             arg = self.arguments[i]
-            if arg == a:
+            if arg is a:
                 self.arguments[i] = b
             else:
                 arg.replace_variable_ref(a, b)
 
 
 @dataclass
-class Assignment(Operation):
+class Assignment(Instruction):
     dst: Variable
     value: Expression
 
@@ -108,7 +109,7 @@ class Assignment(Operation):
 
     @override
     def replace_variable_ref(self, a: 'Variable', b: 'Variable') -> None:
-        if self.value == a:
+        if self.value is a:
             self.value = b
         else:
             self.value.replace_variable_ref(a, b)
@@ -127,21 +128,21 @@ class Jump(ABC):
 
 @dataclass
 class BaseBlock:
-    operations: list[Operation]
+    instructions: list[Instruction]
     jump: Jump
 
     def defined_variables(self):
         result = list[Variable]()
-        for op in self.operations:
-            if isinstance(op, Assignment):
-                if op.dst not in result:
-                    result.append(op.dst)
+        for insn in self.instructions:
+            if isinstance(insn, Assignment):
+                if insn.dst not in result:
+                    result.append(insn.dst)
         return result
 
     def variable_refs(self):
         result = list[Variable]()
-        for op in self.operations:
-            for v in op.variable_refs():
+        for insn in self.instructions:
+            for v in insn.variable_refs():
                 if v not in result:
                     result.append(v)
         for v in self.jump.variable_refs():
@@ -149,8 +150,29 @@ class BaseBlock:
                 result.append(v)
         return result
 
-    def replace_referenced_variable(self, a: Variable, b: Variable):
-        ...
+    def replace_variable_refs_before_assignment(self, a: Variable, b: Variable):
+        for insn in self.instructions:
+            insn.replace_variable_ref(a, b)
+            if isinstance(insn, Assignment) and insn.dst is a:
+                return
+        self.jump.replace_variable_ref(a, b)
+
+    def replace_last_variable_def_and_refs(self, a: Variable, b: Variable):
+        insn_idx = None
+
+        for idx, insn in reversed(list(enumerate(self.instructions))):
+            if isinstance(insn, Assignment) and insn.dst is a:
+                insn_idx = idx
+                insn.dst = b
+                break
+
+        if insn_idx is None:
+            raise RuntimeError()
+
+        for insn in self.instructions[insn_idx:]:
+            insn.replace_variable_ref(a, b)
+
+        self.jump.replace_variable_ref(a, b)
 
 
 @dataclass
@@ -165,7 +187,7 @@ class ConditionalJump(Jump):
 
     @override
     def replace_variable_ref(self, a: 'Variable', b: 'Variable') -> None:
-        if self.value == a:
+        if self.value is a:
             self.value = b
 
 
@@ -193,7 +215,7 @@ class Return(Jump):
 
     @override
     def replace_variable_ref(self, a: 'Variable', b: 'Variable') -> None:
-        if self.value == a:
+        if self.value is a:
             self.value = b
 
 

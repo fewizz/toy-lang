@@ -17,7 +17,7 @@ def ast_function_to_hir(function: st.Function):
     variables = {p.name: hir.Variable(p.name) for p in function.parameters}
     variables_idx = 0
 
-    base_block = hir.BaseBlock(operations=[], jump=hir.Return())
+    base_block = hir.BaseBlock(instructions=[], jump=hir.Return())
     base_blocks.append(base_block)
 
     def var_or_literal(e: hir.Expression):
@@ -27,7 +27,7 @@ def ast_function_to_hir(function: st.Function):
             variable = hir.Variable(name=name)
             variables[name] = variable
             variables_idx += 1
-            base_block.operations.append(hir.Assignment(variable, e))
+            base_block.instructions.append(hir.Assignment(variable, e))
             e = variable
         return e
 
@@ -73,13 +73,13 @@ def ast_function_to_hir(function: st.Function):
                 variable = variables[s.name]
 
             expression = parse_expression(s.expression)
-            base_block.operations.append(hir.Assignment(
+            base_block.instructions.append(hir.Assignment(
                 dst=variable,
                 value=expression
             ))
         elif isinstance(s, st.FunctionCall):
             args = [var_or_literal(parse_expression(a)) for a in s.arguments]
-            base_block.operations.append(hir.FunctionCall(
+            base_block.instructions.append(hir.FunctionCall(
                 name=s.name,
                 arguments=args
             ))
@@ -90,19 +90,19 @@ def ast_function_to_hir(function: st.Function):
             else:
                 base_block.jump = hir.Return()
         elif isinstance(s, st.WhileLoop):
-            if len(base_block.operations) == 0:
+            if len(base_block.instructions) == 0:
                 condition_bb = base_block
             else:
-                condition_bb = hir.BaseBlock(operations=[], jump=hir.Return())
+                condition_bb = hir.BaseBlock(instructions=[], jump=hir.Return())
                 base_block.jump = hir.UnconditionalJump(condition_bb)
 
                 base_blocks.append(condition_bb)
                 base_block = condition_bb
 
-            loop_bb = hir.BaseBlock(operations=[], jump=hir.Return())
-            _post_loop_bb = hir.BaseBlock(operations=[], jump=hir.Return())
+            loop_bb = hir.BaseBlock(instructions=[], jump=hir.Return())
+            _post_loop_bb = hir.BaseBlock(instructions=[], jump=hir.Return())
             if s.false_body:
-                false_bb = hir.BaseBlock(operations=[], jump=hir.Return())
+                false_bb = hir.BaseBlock(instructions=[], jump=hir.Return())
             else:
                 false_bb = None
 
@@ -127,8 +127,8 @@ def ast_function_to_hir(function: st.Function):
             base_blocks.append(_post_loop_bb)
             base_block = _post_loop_bb
         elif isinstance(s, st.DoWhileLoop):
-            loop_bb = hir.BaseBlock(operations=[], jump=hir.Return())
-            _post_loop_bb = hir.BaseBlock(operations=[], jump=hir.Return())
+            loop_bb = hir.BaseBlock(instructions=[], jump=hir.Return())
+            _post_loop_bb = hir.BaseBlock(instructions=[], jump=hir.Return())
 
             base_block.jump = hir.UnconditionalJump(loop_bb)
             base_blocks.append(loop_bb)
@@ -147,16 +147,16 @@ def ast_function_to_hir(function: st.Function):
         elif isinstance(s, st.LoopBreak):
             assert post_loop_bb
             base_block.jump = hir.UnconditionalJump(post_loop_bb)
-            base_block = hir.BaseBlock(operations=[], jump=hir.Return())
+            base_block = hir.BaseBlock(instructions=[], jump=hir.Return())
         elif isinstance(s, st.LoopContinue):
             assert pre_loop_bb
             base_block.jump = hir.UnconditionalJump(pre_loop_bb)
-            base_block = hir.BaseBlock(operations=[], jump=hir.Return())
+            base_block = hir.BaseBlock(instructions=[], jump=hir.Return())
         elif isinstance(s, st.Conditional):
-            post_conditional_bb = hir.BaseBlock(operations=[], jump=hir.Return())
-            true_bb = hir.BaseBlock(operations=[], jump=hir.Return())
+            post_conditional_bb = hir.BaseBlock(instructions=[], jump=hir.Return())
+            true_bb = hir.BaseBlock(instructions=[], jump=hir.Return())
             if s.false_body:
-                false_bb = hir.BaseBlock(operations=[], jump=hir.Return())
+                false_bb = hir.BaseBlock(instructions=[], jump=hir.Return())
             else:
                 false_bb = None
 

@@ -22,20 +22,20 @@ def test_hir_while_loop_continue():
     hir_functions = st_to_hir.ast_to_hir(st.AST(functions=[function]))
     bb = hir_functions[0].base_blocks
 
-    op, = bb[0].operations
+    op, = bb[0].instructions
     assert isinstance(op, hir.Assignment)
     assert op.value == hir.Literal(0)
 
-    op, = bb[1].operations  # `continue` should jump here
+    op, = bb[1].instructions  # `continue` should jump here
     assert isinstance(op, hir.Assignment)
     assert isinstance(op.value, hir.BinaryOperator)
 
-    op_0, op_1 = bb[2].operations
+    op_0, op_1 = bb[2].instructions
     assert isinstance(op_0, hir.Assignment)
     assert isinstance(op_1, hir.Assignment)
 
-    op = bb[3].operations
-    assert len(bb[3].operations) == 0
+    op = bb[3].instructions
+    assert len(bb[3].instructions) == 0
     jump = bb[3].jump
     assert isinstance(jump, hir.UnconditionalJump)
     assert jump.bb is bb[1]
@@ -54,13 +54,13 @@ def test_hir_return_from_while_loop():
     hir_functions = st_to_hir.ast_to_hir(st.AST(functions=[function]))
     bb = hir_functions[0].base_blocks
 
-    assert len(bb[0].operations) == 0
+    assert len(bb[0].instructions) == 0
     assert isinstance(bb[0].jump, hir.ConditionalJump)
 
-    assert len(bb[1].operations) == 0
+    assert len(bb[1].instructions) == 0
     assert isinstance(bb[1].jump, hir.Return)
 
-    assert len(bb[2].operations) == 0
+    assert len(bb[2].instructions) == 0
     assert isinstance(bb[2].jump, hir.Return)
 
 
@@ -79,15 +79,15 @@ def test_hir_while_loop_break():
     hir_functions = st_to_hir.ast_to_hir(st.AST(functions=[function]))
     bb = hir_functions[0].base_blocks
 
-    op, = bb[0].operations
+    op, = bb[0].instructions
     assert isinstance(op, hir.Assignment)
 
-    assert len(bb[1].operations) == 0
+    assert len(bb[1].instructions) == 0
     assert isinstance(bb[1].jump, hir.ConditionalJump)
 
-    op, = bb[2].operations
+    op, = bb[2].instructions
     assert isinstance(op, hir.Assignment)
     assert isinstance(bb[2].jump, hir.UnconditionalJump)
 
-    assert len(bb[3].operations) == 0
+    assert len(bb[3].instructions) == 0
     assert isinstance(bb[3].jump, hir.Return)

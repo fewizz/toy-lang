@@ -102,11 +102,11 @@ def get_edges_info(function: hir.Function) -> EdgesInfo:
         raise RuntimeError()
 
     for bb in function.base_blocks:
-        for op in bb.operations:
-            if isinstance(op, hir.Function):
-                info.funcs_by_pred.setdefault(bb_idx(bb), []).append(op.name)
-            elif isinstance(op, hir.Assignment) and isinstance(op.value, hir.FunctionCall):
-                info.funcs_by_pred.setdefault(bb_idx(bb), []).append(op.value.name)
+        for insn in bb.instructions:
+            if isinstance(insn, hir.Function):
+                info.funcs_by_pred.setdefault(bb_idx(bb), []).append(insn.name)
+            elif isinstance(insn, hir.Assignment) and isinstance(insn.value, hir.FunctionCall):
+                info.funcs_by_pred.setdefault(bb_idx(bb), []).append(insn.value.name)
 
         if isinstance(bb.jump, hir.ConditionalJump):
             info.succs_by_pred.setdefault(bb_idx(bb), []).append(bb_idx(bb.jump.true_bb))

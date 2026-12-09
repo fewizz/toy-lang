@@ -2,7 +2,7 @@ import hir
 
 
 def print_function_hir(function: hir.Function):
-    def print_op(o: hir.Operation):
+    def print_insn(o: hir.Instruction):
         if isinstance(o, hir.FunctionCall):
             args_str = ', '.join(print_expr(a) for a in o.arguments)
             return f'{o.name}({args_str})'
@@ -26,8 +26,8 @@ def print_function_hir(function: hir.Function):
 
     for idx, bb in enumerate(function.base_blocks):
         print(f'{idx}:')
-        for op in bb.operations:
-            print('\t'+print_op(op))
+        for insn in bb.instructions:
+            print('\t'+print_insn(insn))
 
         if isinstance(bb.jump, hir.ConditionalJump):
             true_bb_idx = function.base_blocks.index(bb.jump.true_bb)
