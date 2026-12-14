@@ -27,6 +27,22 @@ def format_instruction(instruction: hir.Instruction):
         raise NotImplementedError(type(instruction))
 
 
+def format_jump(function: hir.Function, jump: hir.Jump):
+    if isinstance(jump, hir.ConditionalJump):
+        true_bb_idx = function.base_blocks.index(jump.true_bb)
+        false_bb_idx = function.base_blocks.index(jump.false_bb)
+        return f'goto {format_expression(jump.value)} ? @{true_bb_idx} : @{false_bb_idx}'
+    elif isinstance(jump, hir.UnconditionalJump):
+        return f'goto @{function.base_blocks.index(jump.bb)}'
+    elif isinstance(jump, hir.Return):
+        if jump.value is not None:
+            return f'return {format_expression(jump.value)}'
+        else:
+            return 'return'
+    else:
+        raise NotImplementedError(type(jump))
+
+
 def format_function(function: hir.Function):
     result = list[str]()
     result.append(f'{function.name}({', '.join(p.name for p in function.parameters)}):')
@@ -36,18 +52,6 @@ def format_function(function: hir.Function):
         for insn in bb.instructions:
             result.append('    '+format_instruction(insn))
 
-        if isinstance(bb.jump, hir.ConditionalJump):
-            true_bb_idx = function.base_blocks.index(bb.jump.true_bb)
-            false_bb_idx = function.base_blocks.index(bb.jump.false_bb)
-            result.append(f'    goto {format_expression(bb.jump.value)} ? @{true_bb_idx} : @{false_bb_idx}')
-        elif isinstance(bb.jump, hir.UnconditionalJump):
-            result.append(f'    goto @{function.base_blocks.index(bb.jump.bb)}')
-        elif isinstance(bb.jump, hir.Return):
-            if bb.jump.value is not None:
-                result.append(f'    return {format_expression(bb.jump.value)}')
-            else:
-                result.append('    return')
-        else:
-            raise NotImplementedError(type(bb.jump))
+        result.append('    '+format_jump(function, bb.jump))
 
     return '\n'.join(result)
