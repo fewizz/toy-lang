@@ -12,7 +12,7 @@ def test_dominance_loop():
     bb[2].jump = hir.ConditionalJump(value=hir.Literal(1), true_bb=bb[1], false_bb=bb[3])
     bb[3].jump = hir.Return()
 
-    func = hir.Function(name='a', base_blocks=bb)
+    func = hir.Function(name='a', parameters=[], base_blocks=bb)
 
     info = hir_graph.get_edges_info(func)
     assert info.succs_by_pred == {
@@ -48,7 +48,7 @@ def test_dominance_diverged():
 
     bb[5].jump = hir.Return()
 
-    func = hir.Function(name='a', base_blocks=bb)
+    func = hir.Function(name='a', parameters=[], base_blocks=bb)
 
     info = hir_graph.get_edges_info(func)
     assert hir_graph.get_dominance_info(info).dominators_by_dominated == {
@@ -78,7 +78,7 @@ def test_dominance_cross():
 
     bb[5].jump = hir.Return()
 
-    func = hir.Function(name='a', base_blocks=bb)
+    func = hir.Function(name='a', parameters=[], base_blocks=bb)
 
     info = hir_graph.get_edges_info(func)
     assert hir_graph.get_dominance_info(info).dominators_by_dominated == {

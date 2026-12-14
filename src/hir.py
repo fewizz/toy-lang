@@ -226,7 +226,7 @@ class UnconditionalJump(Jump):
 
 @dataclass
 class Return(Jump):
-    value: Expression | None = field(default=None)
+    value: Literal | Variable | None = field(default=None)
 
     @override
     def variable_refs(self) -> Generator[Expression, None, None]:

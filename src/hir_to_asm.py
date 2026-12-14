@@ -77,13 +77,10 @@ def hir_to_assembly(functions: list[hir.Function]) -> str:
             asm.comment(hir_format.format_jump(f, bb.jump))
 
             if isinstance(bb.jump, hir.Return):
-                if f.name == 'main':
-                    assert isinstance(bb.jump.value, hir.Variable), type(bb.jump.value)
-                    asm.mov('rdi', f'[rsp-{offset}]')
-                    asm.mov('rax', '60')
-                    asm.syscall()  # exit
-                else:
-                    raise NotImplementedError(type(insn))
+                v = bb.jump.value
+                if v is not None:
+                    asm.mov('eax', literal_or_var(v))
+                asm.ret()
             elif isinstance(bb.jump, hir.ConditionalJump):
                 src = literal_or_var(bb.jump.value)
                 asm.cmp(src, '1')

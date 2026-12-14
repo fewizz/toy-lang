@@ -99,7 +99,7 @@ def ast_function_to_hir(function: st.Function):
         elif isinstance(s, st.Return):
             if s.expression:
                 expression = parse_expression(s.expression)
-                base_block.jump = hir.Return(value=expression)
+                base_block.jump = hir.Return(value=var_or_literal(expression))
             else:
                 base_block.jump = hir.Return()
         elif isinstance(s, st.WhileLoop):
