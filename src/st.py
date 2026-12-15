@@ -1,3 +1,4 @@
+import ctypes
 from dataclasses import dataclass
 
 
@@ -18,7 +19,7 @@ class BinaryOp(Expression):
 
 @dataclass(unsafe_hash=True)
 class Literal(Expression):
-    value: int
+    value: ctypes._SimpleCData
 
 
 @dataclass(unsafe_hash=True)
@@ -32,9 +33,20 @@ class FunctionCall(Expression):
     arguments: tuple[Expression, ...]
 
 
+@dataclass(unsafe_hash=True)
+class Array(Expression):
+    elements: tuple[Expression, ...]
+
+
+@dataclass(unsafe_hash=True)
+class ArrayAccess(Expression):
+    expression: Expression
+    index: Expression
+
+
 @dataclass
 class VariableDeclaration(Statement):
-    type: str
+    type: type[ctypes._SimpleCData | ctypes.Array]
     name: str
     expression: Expression
 
@@ -88,13 +100,13 @@ class Return(Statement):
 @dataclass
 class ParameterNameAndType():
     name: str
-    type: str
+    type: type[ctypes._SimpleCData | ctypes.Array]
 
 
 @dataclass
 class Function():
     name: str
-    return_type: str
+    return_type: type[ctypes._SimpleCData | ctypes.Array]
     parameters: list[ParameterNameAndType]
     body: list[Statement]
 

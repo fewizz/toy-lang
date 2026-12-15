@@ -1,5 +1,6 @@
 import string
 import st
+import ctypes
 from dataclasses import dataclass, field
 
 
@@ -35,6 +36,18 @@ class SrcCursor():
         if not self.try_skip_whitespaces():
             raise ParsingException()
 
+    def pop_digits(self):
+        digits = str()
+        for ch in self._src[self._pos:]:
+            if ch in string.digits:
+                digits += ch
+            else:
+                break
+        if len(digits) == 0:
+            raise ParsingException(f'Expected digits, got "{''.join(self._src[self._pos:][:15])}..."')
+        self._pos += len(digits)
+        return digits
+
     def parse_identifier(self):
         name = str()
         for ch in self._src[self._pos:]:
@@ -64,7 +77,7 @@ class SrcCursor():
         if self._src[self._pos:][:ln] == s:
             self._pos += ln
         else:
-            raise ParsingException()
+            raise ParsingException(f'Expected "{s}", got "{''.join(self._src[self._pos:][:15])}..."')
 
 
 def try_parse_expression(cursor: SrcCursor) -> st.Expression:
@@ -89,21 +102,36 @@ def try_parse_expression(cursor: SrcCursor) -> st.Expression:
 
         if minus_sign:
             value = -value
-        expression = st.Literal(value)
+        expression = st.Literal(ctypes.c_int(value))
     elif cursor.try_pop('('):
         expression = try_parse_expression(cursor)
         cursor.try_skip_whitespaces()
         cursor.pop(')')
+    elif cursor.try_pop('['):
+        elements = list[st.Expression]()
+
+        first = True
+        cursor.try_skip_whitespaces()
+
+        while not cursor.try_pop(']'):
+            if first:
+                first = False
+            else:
+                cursor.pop(',')
+                cursor.try_skip_whitespaces()
+
+            exp = try_parse_expression(cursor)
+            elements.append(exp)
+            cursor.try_skip_whitespaces()
+
+        expression = st.Array(elements=tuple(elements))
     else:
         id = cursor.parse_identifier()
         if cursor.try_pop('('):
             args = list[st.Expression]()
             first = True
-            while True:
-                cursor.try_skip_whitespaces()
-                if cursor.try_pop(')'):
-                    break
-
+            cursor.try_skip_whitespaces()
+            while not cursor.try_pop(')'):
                 if first:
                     first = False
                 else:
@@ -120,16 +148,23 @@ def try_parse_expression(cursor: SrcCursor) -> st.Expression:
 
     cursor.try_skip_whitespaces()
 
-    op = (
-        cursor.try_pop('==') or cursor.try_pop('>>') or cursor.try_pop('<<') or
-        cursor.try_pop('+') or cursor.try_pop('-') or cursor.try_pop('*') or cursor.try_pop('/') or
-        cursor.try_pop('>') or cursor.try_pop('<') or cursor.try_pop('&') or cursor.try_pop('|')
-    )
-
-    if op:
+    if cursor.try_pop('['):
         cursor.try_skip_whitespaces()
-        right = try_parse_expression(cursor)
-        expression = st.BinaryOp(left=expression, right=right, op=op)
+        index = try_parse_expression(cursor)
+        cursor.try_skip_whitespaces()
+        cursor.pop(']')
+        expression = st.ArrayAccess(expression, index)
+    else:
+        op = (
+            cursor.try_pop('==') or cursor.try_pop('>>') or cursor.try_pop('<<') or
+            cursor.try_pop('+') or cursor.try_pop('-') or cursor.try_pop('*') or cursor.try_pop('/') or
+            cursor.try_pop('>') or cursor.try_pop('<') or cursor.try_pop('&') or cursor.try_pop('|')
+        )
+
+        if op:
+            cursor.try_skip_whitespaces()
+            right = try_parse_expression(cursor)
+            expression = st.BinaryOp(left=expression, right=right, op=op)
 
     return expression
 
@@ -244,12 +279,20 @@ def try_parse_statement(cursor: SrcCursor) -> st.Statement:
 
                 stmt = st.FunctionCall(name=first_id, arguments=tuple(args))
             else:
+                type = first_id
+
+                if cursor.try_pop('['):
+                    size = cursor.pop_digits()
+                    type += f'[{size}]'
+                    cursor.pop(']')
+                    cursor.skip_whitespaces()
+
                 name = cursor.parse_identifier()
                 cursor.try_skip_whitespaces()
                 cursor.pop('=')
                 cursor.try_skip_whitespaces()
                 expression = try_parse_expression(cursor)
-                stmt = st.VariableDeclaration(type=first_id, name=name, expression=expression)
+                stmt = st.VariableDeclaration(type=parse_type(first_id), name=name, expression=expression)
 
             cursor.try_skip_whitespaces()
             cursor.pop(';')
@@ -277,9 +320,28 @@ def try_parse_statements_body(cursor: SrcCursor) -> list[st.Statement]:
     return body
 
 
+def parse_type(type: str) -> type[ctypes._SimpleCData | ctypes.Array]:
+    size = None
+    element_type_str = type
+
+    if type.endswith(']'):
+        start_idx = type.index('[')
+        size_str = type[start_idx+1:-1]
+        size = int(size_str)
+        element_type_str = type[:start_idx]
+
+    element_type = None
+    if element_type_str == 'int':
+        element_type = ctypes.c_int
+    else:
+        raise NotImplementedError(type)
+
+    return element_type * size if size is not None else element_type
+
+
 def try_parse_function(cursor: SrcCursor):
     cursor.try_skip_whitespaces()
-    function_return_type = cursor.parse_identifier()
+    return_type = cursor.parse_identifier()
     cursor.skip_whitespaces()
     function_name = cursor.parse_identifier()
     cursor.try_skip_whitespaces()
@@ -303,11 +365,11 @@ def try_parse_function(cursor: SrcCursor):
         name = cursor.parse_identifier()
         cursor.try_skip_whitespaces()
 
-        parameters.append(st.ParameterNameAndType(name=name, type=type))
+        parameters.append(st.ParameterNameAndType(name=name, type=parse_type(type)))
 
     body = try_parse_statements_body(cursor)
 
-    return st.Function(name=function_name, return_type=function_return_type, parameters=parameters, body=body)
+    return st.Function(name=function_name, return_type=parse_type(return_type), parameters=parameters, body=body)
 
 
 def parse_ast(src: str):

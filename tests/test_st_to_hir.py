@@ -24,7 +24,7 @@ def test_hir_while_loop_continue():
 
     op, = bb[0].instructions
     assert isinstance(op, hir.Assignment)
-    assert op.value == hir.Literal(0)
+    assert op.value.value.value == 0  # type: ignore
 
     op, = bb[1].instructions  # `continue` should jump here
     assert isinstance(op, hir.Assignment)

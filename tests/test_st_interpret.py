@@ -1,21 +1,22 @@
 import st
 import st_interpret
 import src_to_st
+import ctypes
 
 
 def test_assignment():
     s = src_to_st.try_parse_statement(src_to_st.SrcCursor('x = 0;'))
     assert isinstance(s, st.Assignment)
     assert s.name == 'x'
-    assert s.expression == st.Literal(value=0)
+    assert isinstance(s.expression, st.Literal) and s.expression.value.value == 0
 
 
 def test_variable_declaration():
     s = src_to_st.try_parse_statement(src_to_st.SrcCursor('int x = 0;'))
     assert isinstance(s, st.VariableDeclaration)
-    assert s.type == 'int'
+    assert s.type == ctypes.c_int
     assert s.name == 'x'
-    assert s.expression == st.Literal(value=0)
+    assert isinstance(s.expression, st.Literal) and s.expression.value.value == 0
 
 
 def test_function_call():
@@ -32,7 +33,9 @@ def test_function_call():
     s = src_to_st.try_parse_expression(src_to_st.SrcCursor('f(0, 2)'))
     assert isinstance(s, st.FunctionCall)
     assert s.name == 'f'
-    assert s.arguments == (st.Literal(0), st.Literal(2))
+    assert [a.value.value for a in s.arguments] == [  # type: ignore
+        0, 2
+    ]
 
 
 def test_inner_scopes():
@@ -175,3 +178,15 @@ def test_if_else_inside_do_while_loop():
 
     result = st_interpret.interpret_function(st.AST(functions=[function]), 'f')
     assert result == 8
+
+
+def test_array():
+    function = src_to_st.try_parse_function(src_to_st.SrcCursor("""
+    int f() {
+        int[5] a = [4, 5, 6, 7, 8];
+        return a[2];
+    }
+    """))
+
+    result = st_interpret.interpret_function(st.AST(functions=[function]), 'f')
+    assert result == 6

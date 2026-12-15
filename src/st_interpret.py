@@ -1,5 +1,6 @@
 from typing import Any
 import st
+import ctypes
 
 
 def interpret_expression(ast: st.AST, expression: st.Expression, scopes: list[dict[str, Any]]) -> Any:
@@ -11,32 +12,32 @@ def interpret_expression(ast: st.AST, expression: st.Expression, scopes: list[di
                 return vars[expression.name]
         raise RuntimeError(f'No variable "{expression.name}" is defined')
     elif isinstance(expression, st.BinaryOp):
-        left_value = interpret_expression(ast, expression.left, scopes)
-        right_value = interpret_expression(ast, expression.right, scopes)
-        assert isinstance(left_value, int)
-        assert isinstance(right_value, int)
+        left = interpret_expression(ast, expression.left, scopes)
+        right = interpret_expression(ast, expression.right, scopes)
+        assert isinstance(left, ctypes.c_int), type(left)
+        assert isinstance(right, ctypes.c_int), type(right)
         if expression.op == '+':
-            return left_value + right_value
+            return ctypes.c_int(left.value + right.value)
         elif expression.op == '-':
-            return left_value - right_value
+            return ctypes.c_int(left.value - right.value)
         elif expression.op == '*':
-            return left_value * right_value
+            return ctypes.c_int(left.value * right.value)
         elif expression.op == '/':
-            return left_value // right_value
+            return ctypes.c_int(left.value // right.value)
         elif expression.op == '>':
-            return left_value > right_value
+            return ctypes.c_int(left.value > right.value)
         elif expression.op == '<':
-            return left_value < right_value
+            return ctypes.c_int(left.value < right.value)
         elif expression.op == '==':
-            return left_value == right_value
+            return ctypes.c_int(left.value == right.value)
         elif expression.op == '>>':
-            return left_value >> right_value
+            return ctypes.c_int(left.value >> right.value)
         elif expression.op == '<<':
-            return left_value << right_value
+            return ctypes.c_int(left.value << right.value)
         elif expression.op == '&':
-            return left_value & right_value
+            return ctypes.c_int(left.value & right.value)
         elif expression.op == '|':
-            return left_value | right_value
+            return ctypes.c_int(left.value | right.value)
         raise NotImplementedError()
     elif isinstance(expression, st.FunctionCall):
         if expression.name == 'print':
@@ -48,6 +49,19 @@ def interpret_expression(ast: st.AST, expression: st.Expression, scopes: list[di
                 function_name=expression.name,
                 args=[interpret_expression(ast, a, scopes) for a in expression.arguments]
             )
+    elif isinstance(expression, st.Array):
+        elements = [interpret_expression(ast, e, scopes) for e in expression.elements]
+        result = (ctypes.c_int * len(elements))()
+        result.value = elements
+        return result
+    elif isinstance(expression, st.ArrayAccess):
+        array = interpret_expression(ast, expression.expression, scopes)
+        index = interpret_expression(ast, expression.index, scopes)
+
+        assert isinstance(array, ctypes.Array)
+        assert isinstance(index, ctypes.c_int)
+
+        return array.value[index.value]
     else:
         raise NotImplementedError(type(expression))
 
@@ -141,4 +155,4 @@ def interpret_function(
     try:
         interpret_statements(ast, func.body, [variables])
     except ReturnValue as e:
-        return e.args[0]
+        return e.args[0].value
