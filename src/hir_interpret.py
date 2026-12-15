@@ -1,4 +1,5 @@
 import hir
+import ctypes
 from typing import Any
 
 
@@ -48,10 +49,18 @@ def interpret_function(function: hir.Function, args: list[Any], functions: list[
             return vars[expression.name]
         elif isinstance(expression, hir.Literal):
             return expression.value
+        elif isinstance(expression, hir.Array):
+            return (expression.type * expression.size)()
+        elif isinstance(expression, hir.ArrayAccess):
+            array = interpret_expression(expression.varialbe)
+            assert isinstance(array, ctypes.Array)
+            index = interpret_expression(expression.index)
+            assert isinstance(index, ctypes.c_int32)
+            return array[index.value]
         elif isinstance(expression, hir.FunctionCall):
             ...
         else:
-            raise NotImplementedError()
+            raise NotImplementedError(type(expression))
 
     bb = function.base_blocks[0]
 
@@ -59,6 +68,13 @@ def interpret_function(function: hir.Function, args: list[Any], functions: list[
         for insn in bb.instructions:
             if isinstance(insn, hir.Assignment):
                 vars[insn.dst.name] = interpret_expression(insn.value)
+            elif isinstance(insn, hir.ArrayAssignment):
+                array = interpret_expression(insn.variable)
+                assert isinstance(array, ctypes.Array)
+                index = interpret_expression(insn.index)
+                assert isinstance(index, ctypes.c_int32)
+                value = interpret_expression(insn.value)
+                array[index.value] = value
             elif isinstance(insn, hir.FunctionCall):
                 args = [interpret_expression(a) for a in insn.arguments]
                 if insn.name == 'print':

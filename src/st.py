@@ -107,13 +107,13 @@ class Return(Statement):
 @dataclass
 class ParameterNameAndType():
     name: str
-    type: type[ctypes._SimpleCData | ctypes.Array]
+    type: type[ctypes._SimpleCData]
 
 
 @dataclass
 class Function():
     name: str
-    return_type: type[ctypes._SimpleCData | ctypes.Array]
+    return_type: type[ctypes._SimpleCData]
     parameters: list[ParameterNameAndType]
     body: list[Statement]
 

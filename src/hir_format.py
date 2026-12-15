@@ -13,6 +13,10 @@ def format_expression(expression: hir.Expression) -> str:
         left = format_expression(expression.left_operand)
         right = format_expression(expression.right_operand)
         return f'{left} {expression.op} {right}'
+    elif isinstance(expression, hir.Array):
+        return f'{expression.type.__name__}[{expression.size}]'
+    elif isinstance(expression, hir.ArrayAccess):
+        return f'{expression.varialbe.name}[{format_expression(expression.index)}]'
     else:
         raise NotImplementedError(type(expression))
 
@@ -23,6 +27,8 @@ def format_instruction(instruction: hir.Instruction):
         return f'{instruction.name}({args_str})'
     elif isinstance(instruction, hir.Assignment):
         return f'{instruction.dst} = {format_expression(instruction.value)}'
+    elif isinstance(instruction, hir.ArrayAssignment):
+        return f'{instruction.variable}[{instruction.index}] = {format_expression(instruction.value)}'
     else:
         raise NotImplementedError(type(instruction))
 

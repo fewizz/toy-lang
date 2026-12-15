@@ -133,3 +133,33 @@ def test_hir_if_else_inside_do_while_loop():
     # false body
     assert len(bb[3].instructions) == 0
     assert bb[3].jump == hir.UnconditionalJump(bb[5])  # после цикла
+
+
+def test_st_to_hir_array():
+    function = src_to_st.try_parse_function(src_to_st.SrcCursor("""
+    int f() {
+        int[4] x = [2, 3, 4, 5];
+        return 0;
+    }
+    """))
+
+    hir_functions = st_to_hir.ast_to_hir(st.AST(functions=[function]))
+
+    bb = hir_functions[0].base_blocks
+
+    assert len(bb[0].instructions) == 5
+
+    insn = bb[0].instructions[0]
+    assert isinstance(insn, hir.Assignment)
+    assert insn.dst.name == 'x'
+    assert isinstance(insn.value, hir.Array)
+    assert insn.value.size.value.value == 4  # type: ignore
+
+    insn = bb[0].instructions[1]
+    assert isinstance(insn, hir.ArrayAssignment)
+    insn = bb[0].instructions[2]
+    assert isinstance(insn, hir.ArrayAssignment)
+    insn = bb[0].instructions[3]
+    assert isinstance(insn, hir.ArrayAssignment)
+    insn = bb[0].instructions[4]
+    assert isinstance(insn, hir.ArrayAssignment)

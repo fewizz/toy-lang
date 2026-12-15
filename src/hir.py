@@ -1,3 +1,4 @@
+import ctypes
 from abc import abstractmethod, ABC
 from dataclasses import dataclass, field
 from typing import Generator, override
@@ -32,8 +33,30 @@ class Variable(Expression):
 
 
 @dataclass
+class Array(Expression):
+    type: type[ctypes._SimpleCData]
+    size: int
+
+
+@dataclass
+class ArrayAccess(Expression):
+    varialbe: 'Variable'
+    index: 'Literal | Variable'
+
+    @override
+    def variable_refs(self) -> Generator['Variable', None, None]:
+        yield self.varialbe
+        yield from self.index.variable_refs()
+
+    @override
+    def replace_variable_ref(self, a: 'Variable', b: 'Variable') -> None:
+        self.varialbe.replace_variable_ref(a, b)
+        self.index.replace_variable_ref(a, b)
+
+
+@dataclass
 class Literal(Expression):
-    value: int
+    value: ctypes._SimpleCData
 
     def __str__(self) -> str:
         return str(self.value)
@@ -109,6 +132,36 @@ class Assignment(Instruction):
 
     @override
     def replace_variable_ref(self, a: 'Variable', b: 'Variable') -> None:
+        if self.value is a:
+            self.value = b
+        else:
+            self.value.replace_variable_ref(a, b)
+
+
+@dataclass
+class ArrayAssignment(Instruction):
+    variable: Variable
+    index: Expression
+    value: Expression
+
+    @override
+    def variable_refs(self) -> Generator[Expression, None, None]:
+        yield from self.variable.variable_refs()
+        yield from self.index.variable_refs()
+        yield from self.value.variable_refs()
+
+    @override
+    def replace_variable_ref(self, a: 'Variable', b: 'Variable') -> None:
+        if self.variable is a:
+            self.variable = b
+        else:
+            self.variable.replace_variable_ref(a, b)
+
+        if self.index is a:
+            self.index = b
+        else:
+            self.index.replace_variable_ref(a, b)
+
         if self.value is a:
             self.value = b
         else:
@@ -242,7 +295,7 @@ class Return(Jump):
 @dataclass
 class ParameterNameAndType():
     name: str
-    type: str
+    type: type[ctypes._SimpleCData]
 
 
 @dataclass

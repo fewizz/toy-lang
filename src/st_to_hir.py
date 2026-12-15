@@ -1,5 +1,6 @@
 import st
 import hir
+import ctypes
 from typing import Generator, final, override
 
 
@@ -33,18 +34,24 @@ def ast_function_to_hir(function: st.Function):
     base_block = hir.BaseBlock(instructions=[], jump=_JumpNotSet())
     base_blocks.append(base_block)
 
-    def var_or_literal(e: hir.Expression):
+    def var_or_temp(e: hir.Expression):
+        if isinstance(e, hir.Variable):
+            return e
+
         nonlocal variables_idx
+        name = f'%{variables_idx}'
+        variable = hir.Variable(name=name)
+        variables[name] = variable
+        variables_idx += 1
+        base_block.instructions.append(hir.Assignment(variable, e))
+        return variable
+
+    def var_or_literal(e: hir.Expression):
         if not isinstance(e, hir.Variable) and not isinstance(e, hir.Literal):
-            name = f'%{variables_idx}'
-            variable = hir.Variable(name=name)
-            variables[name] = variable
-            variables_idx += 1
-            base_block.instructions.append(hir.Assignment(variable, e))
-            e = variable
+            e = var_or_temp(e)
         return e
 
-    def parse_expression(s: st.Expression) -> hir.Expression:
+    def parse_expression(s: st.Expression, v: hir.Variable | None = None) -> hir.Expression:
         if isinstance(s, st.Literal):
             return hir.Literal(value=s.value)
         elif isinstance(s, st.VariableReference):
@@ -66,6 +73,28 @@ def ast_function_to_hir(function: st.Function):
                 name=s.name,
                 arguments=args
             )
+        elif isinstance(s, st.Array):
+            array_expression = hir.Array(
+                type=ctypes.c_int32,
+                size=len(s.elements)
+            )
+            if v:
+                var = v
+                base_block.instructions.append(hir.Assignment(dst=var, value=array_expression))
+            else:
+                var = var_or_temp(array_expression)
+
+            for i, e in enumerate(s.elements):
+                base_block.instructions.append(hir.ArrayAssignment(
+                    variable=var,
+                    index=hir.Literal(ctypes.c_int32(i)),
+                    value=parse_expression(e)
+                ))
+            return var
+        elif isinstance(s, st.ArrayAccess):
+            array = var_or_temp(parse_expression(s.expression))
+            index = var_or_literal(parse_expression(s.index))
+            return hir.ArrayAccess(varialbe=array, index=index)
         else:
             raise NotImplementedError(type(s))
 
@@ -85,10 +114,21 @@ def ast_function_to_hir(function: st.Function):
             else:
                 variable = variables[s.name]
 
-            expression = parse_expression(s.expression)
-            base_block.instructions.append(hir.Assignment(
-                dst=variable,
-                value=expression
+            expression = parse_expression(s.expression, variable)
+            # No need to assign self
+            if expression is not variable:
+                base_block.instructions.append(hir.Assignment(
+                    dst=variable,
+                    value=expression
+                ))
+        elif isinstance(s, st.ArrayAssignment):
+            variable = variables[s.name]
+            index = var_or_literal(parse_expression(s.index))
+            value = var_or_literal(parse_expression(s.expression))
+            base_block.instructions.append(hir.ArrayAssignment(
+                variable=variable,
+                index=index,
+                value=value
             ))
         elif isinstance(s, st.FunctionCall):
             args = [var_or_literal(parse_expression(a)) for a in s.arguments]

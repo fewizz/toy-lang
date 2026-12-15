@@ -41,6 +41,14 @@ class x86_64_ASMBuilder():
         assert self._function is not None
         self._function.append(f'  add {a}, {b}')
 
+    def sub(self, a: str, b: str):
+        assert self._function is not None
+        self._function.append(f'  sub {a}, {b}')
+
+    def shl(self, v: str, shift: int):
+        assert self._function is not None
+        self._function.append(f'  shl {v}, {shift}')
+
     def mov(self, a: str, b: str):
         assert self._function is not None
         self._function.append(f'  mov {a}, {b}')

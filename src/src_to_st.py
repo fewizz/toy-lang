@@ -348,6 +348,13 @@ def try_parse_statements_body(cursor: SrcCursor) -> list[st.Statement]:
     return body
 
 
+def parse_simple_type(type: str) -> type[ctypes._SimpleCData]:
+    if type == 'int':
+        return ctypes.c_int32
+    else:
+        raise NotImplementedError(type)
+
+
 def parse_type(type: str) -> type[ctypes._SimpleCData | ctypes.Array]:
     size = None
     element_type_str = type
@@ -358,11 +365,7 @@ def parse_type(type: str) -> type[ctypes._SimpleCData | ctypes.Array]:
         size = int(size_str)
         element_type_str = type[:start_idx]
 
-    element_type = None
-    if element_type_str == 'int':
-        element_type = ctypes.c_int32
-    else:
-        raise NotImplementedError(type)
+    element_type = parse_simple_type(element_type_str)
 
     return element_type * size if size is not None else element_type
 
@@ -393,11 +396,11 @@ def try_parse_function(cursor: SrcCursor):
         name = cursor.parse_identifier()
         cursor.try_skip_whitespaces()
 
-        parameters.append(st.ParameterNameAndType(name=name, type=parse_type(type)))
+        parameters.append(st.ParameterNameAndType(name=name, type=parse_simple_type(type)))
 
     body = try_parse_statements_body(cursor)
 
-    return st.Function(name=function_name, return_type=parse_type(return_type), parameters=parameters, body=body)
+    return st.Function(name=function_name, return_type=parse_simple_type(return_type), parameters=parameters, body=body)
 
 
 def parse_ast(src: str):
