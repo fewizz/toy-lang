@@ -58,6 +58,13 @@ class Assignment(Statement):
 
 
 @dataclass
+class ArrayAssignment(Statement):
+    name: str
+    index: Expression
+    expression: Expression
+
+
+@dataclass
 class Conditional(Statement):
     expression: Expression
     true_body: list[Statement]

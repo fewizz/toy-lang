@@ -14,30 +14,30 @@ def interpret_expression(ast: st.AST, expression: st.Expression, scopes: list[di
     elif isinstance(expression, st.BinaryOp):
         left = interpret_expression(ast, expression.left, scopes)
         right = interpret_expression(ast, expression.right, scopes)
-        assert isinstance(left, ctypes.c_int), type(left)
-        assert isinstance(right, ctypes.c_int), type(right)
+        assert isinstance(left, ctypes.c_int32), type(left)
+        assert isinstance(right, ctypes.c_int32), type(right)
         if expression.op == '+':
-            return ctypes.c_int(left.value + right.value)
+            return ctypes.c_int32(left.value + right.value)
         elif expression.op == '-':
-            return ctypes.c_int(left.value - right.value)
+            return ctypes.c_int32(left.value - right.value)
         elif expression.op == '*':
-            return ctypes.c_int(left.value * right.value)
+            return ctypes.c_int32(left.value * right.value)
         elif expression.op == '/':
-            return ctypes.c_int(left.value // right.value)
+            return ctypes.c_int32(left.value // right.value)
         elif expression.op == '>':
-            return ctypes.c_int(left.value > right.value)
+            return ctypes.c_int32(left.value > right.value)
         elif expression.op == '<':
-            return ctypes.c_int(left.value < right.value)
+            return ctypes.c_int32(left.value < right.value)
         elif expression.op == '==':
-            return ctypes.c_int(left.value == right.value)
+            return ctypes.c_int32(left.value == right.value)
         elif expression.op == '>>':
-            return ctypes.c_int(left.value >> right.value)
+            return ctypes.c_int32(left.value >> right.value)
         elif expression.op == '<<':
-            return ctypes.c_int(left.value << right.value)
+            return ctypes.c_int32(left.value << right.value)
         elif expression.op == '&':
-            return ctypes.c_int(left.value & right.value)
+            return ctypes.c_int32(left.value & right.value)
         elif expression.op == '|':
-            return ctypes.c_int(left.value | right.value)
+            return ctypes.c_int32(left.value | right.value)
         raise NotImplementedError()
     elif isinstance(expression, st.FunctionCall):
         if expression.name == 'print':
@@ -51,7 +51,7 @@ def interpret_expression(ast: st.AST, expression: st.Expression, scopes: list[di
             )
     elif isinstance(expression, st.Array):
         elements = [interpret_expression(ast, e, scopes) for e in expression.elements]
-        result = (ctypes.c_int * len(elements))()
+        result = (ctypes.c_int32 * len(elements))()
         result.value = elements
         return result
     elif isinstance(expression, st.ArrayAccess):
@@ -59,7 +59,7 @@ def interpret_expression(ast: st.AST, expression: st.Expression, scopes: list[di
         index = interpret_expression(ast, expression.index, scopes)
 
         assert isinstance(array, ctypes.Array)
-        assert isinstance(index, ctypes.c_int)
+        assert isinstance(index, ctypes.c_int32)
 
         return array.value[index.value]
     else:
@@ -100,6 +100,18 @@ def interpret_statements(ast: st.AST, statements: list[st.Statement], scopes: li
                     break
             else:
                 raise RuntimeError(f'No variable "{s.name}" is defined')
+        elif isinstance(s, st.ArrayAssignment):
+            for vars in reversed(scopes):
+                if s.name in vars:
+                    array = vars[s.name]
+                    break
+            else:
+                raise RuntimeError(f'No variable "{s.name}" is defined')
+
+            index = interpret_expression(ast, s.index, scopes)
+            assert isinstance(index, ctypes.c_int32)
+            assert isinstance(array, ctypes.Array)
+            array.value[index.value] = interpret_expression(ast, s.expression, scopes)
         elif isinstance(s, st.WhileLoop):
             while interpret_expression(ast, s.expression, scopes):
                 try:

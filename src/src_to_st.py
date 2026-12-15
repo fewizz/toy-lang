@@ -32,6 +32,14 @@ class SrcCursor():
         else:
             return False
 
+    @property
+    def current_line(self):
+        end = self._src.index('\n', self._pos)
+        if end >= 0:
+            return self._src[self._pos:end]
+        else:
+            return self._src[self._pos]
+
     def skip_whitespaces(self):
         if not self.try_skip_whitespaces():
             raise ParsingException()
@@ -102,7 +110,7 @@ def try_parse_expression(cursor: SrcCursor) -> st.Expression:
 
         if minus_sign:
             value = -value
-        expression = st.Literal(ctypes.c_int(value))
+        expression = st.Literal(ctypes.c_int32(value))
     elif cursor.try_pop('('):
         expression = try_parse_expression(cursor)
         cursor.try_skip_whitespaces()
@@ -154,17 +162,18 @@ def try_parse_expression(cursor: SrcCursor) -> st.Expression:
         cursor.try_skip_whitespaces()
         cursor.pop(']')
         expression = st.ArrayAccess(expression, index)
-    else:
-        op = (
-            cursor.try_pop('==') or cursor.try_pop('>>') or cursor.try_pop('<<') or
-            cursor.try_pop('+') or cursor.try_pop('-') or cursor.try_pop('*') or cursor.try_pop('/') or
-            cursor.try_pop('>') or cursor.try_pop('<') or cursor.try_pop('&') or cursor.try_pop('|')
-        )
+        cursor.try_skip_whitespaces()
 
-        if op:
-            cursor.try_skip_whitespaces()
-            right = try_parse_expression(cursor)
-            expression = st.BinaryOp(left=expression, right=right, op=op)
+    op = (
+        cursor.try_pop('==') or cursor.try_pop('>>') or cursor.try_pop('<<') or
+        cursor.try_pop('+') or cursor.try_pop('-') or cursor.try_pop('*') or cursor.try_pop('/') or
+        cursor.try_pop('>') or cursor.try_pop('<') or cursor.try_pop('&') or cursor.try_pop('|')
+    )
+
+    if op:
+        cursor.try_skip_whitespaces()
+        right = try_parse_expression(cursor)
+        expression = st.BinaryOp(left=expression, right=right, op=op)
 
     return expression
 
@@ -258,46 +267,65 @@ def try_parse_statement(cursor: SrcCursor) -> st.Statement:
             cursor.pop(';')
             return st.Assignment(name=first_id, expression=expression)
 
-        else:
-            if cursor.try_pop('('):
-                args = list[st.Expression]()
-                first = True
-                while True:
-                    cursor.try_skip_whitespaces()
-                    if cursor.try_pop(')'):
-                        break
-
-                    if first:
-                        first = False
-                    else:
-                        cursor.pop(',')
-                        cursor.try_skip_whitespaces()
-
-                    exp = try_parse_expression(cursor)
-                    args.append(exp)
-                    cursor.try_skip_whitespaces()
-
-                stmt = st.FunctionCall(name=first_id, arguments=tuple(args))
+        tmp = cursor.copy()
+        if tmp.try_pop('['):
+            try:
+                tmp.try_skip_whitespaces()
+                index = try_parse_expression(tmp)
+                tmp.try_skip_whitespaces()
+                tmp.pop(']')
+                tmp.try_skip_whitespaces()
+                tmp.pop('=')
+            except ParsingException:
+                ...
             else:
-                type = first_id
-
-                if cursor.try_pop('['):
-                    size = cursor.pop_digits()
-                    type += f'[{size}]'
-                    cursor.pop(']')
-                    cursor.skip_whitespaces()
-
-                name = cursor.parse_identifier()
-                cursor.try_skip_whitespaces()
-                cursor.pop('=')
+                cursor._pos = tmp._pos
                 cursor.try_skip_whitespaces()
                 expression = try_parse_expression(cursor)
-                stmt = st.VariableDeclaration(type=parse_type(first_id), name=name, expression=expression)
+                cursor.try_skip_whitespaces()
+                cursor.pop(';')
+                return st.ArrayAssignment(name=first_id, index=index, expression=expression)
+
+        if cursor.try_pop('('):
+            args = list[st.Expression]()
+            first = True
+            while True:
+                cursor.try_skip_whitespaces()
+                if cursor.try_pop(')'):
+                    break
+
+                if first:
+                    first = False
+                else:
+                    cursor.pop(',')
+                    cursor.try_skip_whitespaces()
+
+                exp = try_parse_expression(cursor)
+                args.append(exp)
+                cursor.try_skip_whitespaces()
 
             cursor.try_skip_whitespaces()
             cursor.pop(';')
+            return st.FunctionCall(name=first_id, arguments=tuple(args))
 
-            return stmt
+        type = first_id
+
+        if cursor.try_pop('['):
+            size = cursor.pop_digits()
+            type += f'[{size}]'
+            cursor.pop(']')
+            cursor.skip_whitespaces()
+
+        name = cursor.parse_identifier()
+        cursor.try_skip_whitespaces()
+        cursor.pop('=')
+        cursor.try_skip_whitespaces()
+        expression = try_parse_expression(cursor)
+
+        cursor.try_skip_whitespaces()
+        cursor.pop(';')
+
+        return st.VariableDeclaration(type=parse_type(first_id), name=name, expression=expression)
 
     except ParsingException:
         expression = try_parse_expression(cursor)
@@ -332,7 +360,7 @@ def parse_type(type: str) -> type[ctypes._SimpleCData | ctypes.Array]:
 
     element_type = None
     if element_type_str == 'int':
-        element_type = ctypes.c_int
+        element_type = ctypes.c_int32
     else:
         raise NotImplementedError(type)
 

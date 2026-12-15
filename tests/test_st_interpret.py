@@ -14,7 +14,7 @@ def test_assignment():
 def test_variable_declaration():
     s = src_to_st.try_parse_statement(src_to_st.SrcCursor('int x = 0;'))
     assert isinstance(s, st.VariableDeclaration)
-    assert s.type == ctypes.c_int
+    assert s.type == ctypes.c_int32
     assert s.name == 'x'
     assert isinstance(s.expression, st.Literal) and s.expression.value.value == 0
 
@@ -184,9 +184,10 @@ def test_array():
     function = src_to_st.try_parse_function(src_to_st.SrcCursor("""
     int f() {
         int[5] a = [4, 5, 6, 7, 8];
-        return a[2];
+        a[1] = 42;
+        return a[1] + a[2];
     }
     """))
 
     result = st_interpret.interpret_function(st.AST(functions=[function]), 'f')
-    assert result == 6
+    assert result == 42 + 6
