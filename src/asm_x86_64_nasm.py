@@ -2,7 +2,7 @@ from dataclasses import dataclass, field
 
 
 @dataclass
-class x86_64_AssemblyBuilder():
+class x86_64_ASMBuilder():
     _globals: list[str] = field(default_factory=list)
     _functions: dict[str, list[str]] = field(default_factory=dict)
 

@@ -3,8 +3,8 @@ import asm_x86_64_nasm
 import hir_format
 
 
-def hir_to_assembly(functions: list[hir.Function]) -> str:
-    asm = asm_x86_64_nasm.x86_64_AssemblyBuilder()
+def hir_to_asm(functions: list[hir.Function]) -> str:
+    asm = asm_x86_64_nasm.x86_64_ASMBuilder()
 
     for f in functions:
         asm.function(f.name)
