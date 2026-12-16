@@ -1,4 +1,76 @@
+from abc import ABC
+from enum import Enum
 from dataclasses import dataclass, field
+from typing import override
+
+
+class OperandSize(Enum):
+    _64 = 64
+    _32 = 32
+
+    @staticmethod
+    def from_value(v: int):
+        if v == 64:
+            return OperandSize._64
+        if v == 32:
+            return OperandSize._32
+        raise NotImplementedError(v)
+
+
+class Operand(ABC):
+
+    def to_asm(self) -> str:
+        ...
+
+
+@dataclass
+class Register(Operand):
+    size: OperandSize
+    register: str
+
+    @override
+    def to_asm(self) -> str:
+        return self.register
+
+
+@dataclass
+class Constant(Operand):
+    value: int
+    size: OperandSize
+
+    @override
+    def to_asm(self) -> str:
+        return str(self.value)
+
+
+@dataclass
+class MemRef[Op: Operand](Operand):
+    operand: Op
+    offset: int
+    size: OperandSize
+
+    @override
+    def to_asm(self) -> str:
+        size_str = 'DWORD'
+        if self.size == OperandSize._64:
+            size_str = 'QWORD'
+
+        offset_str = ''
+        if self.offset > 0:
+            offset_str = f'+{self.offset}'
+        if self.offset < 0:
+            offset_str = f'{self.offset}'
+
+        return f'{size_str} [{self.operand.to_asm()}{offset_str}]'
+
+
+RAX = Register(OperandSize._64, 'rax')
+EAX = Register(OperandSize._32, 'eax')
+
+RBX = Register(OperandSize._64, 'rbx')
+EBX = Register(OperandSize._32, 'ebx')
+
+RSP = Register(OperandSize._64, 'rsp')
 
 
 @dataclass
@@ -21,8 +93,12 @@ class x86_64_ASMBuilder():
         assert self._function is not None
         self._function.append(f'  ; {text}')
 
-    def cmp(self, a: str, b: str):
+    def cmp(self, a: str | Register | Constant | MemRef[Register], b: str | Register | Constant | MemRef[Register]):
         assert self._function is not None
+        if isinstance(a, Operand):
+            a = a.to_asm()
+        if isinstance(b, Operand):
+            b = b.to_asm()
         self._function.append(f'  cmp {a}, {b}')
 
     def set_l(self, v: str):
@@ -37,21 +113,32 @@ class x86_64_ASMBuilder():
         assert self._function is not None
         self._function.append(f'  jmp {v}')
 
-    def add(self, a: str, b: str):
+    def add(self, a: str | Register | Constant | MemRef[Register], b: str | Register | Constant | MemRef[Register]):
         assert self._function is not None
+        if isinstance(a, Operand):
+            a = a.to_asm()
+        if isinstance(b, Operand):
+            b = b.to_asm()
         self._function.append(f'  add {a}, {b}')
 
-    def sub(self, a: str, b: str):
+    def sub(self, a: str | Register | Constant | MemRef[Register], b: str | Register | Constant | MemRef[Register]):
         assert self._function is not None
+        if isinstance(a, Operand):
+            a = a.to_asm()
+        if isinstance(b, Operand):
+            b = b.to_asm()
         self._function.append(f'  sub {a}, {b}')
 
-    def shl(self, v: str, shift: int):
+    def shl(self, v: Register | Constant | MemRef[Register], shift: int):
         assert self._function is not None
-        self._function.append(f'  shl {v}, {shift}')
+        v_str = v.to_asm()
+        self._function.append(f'  shl {v_str}, {shift}')
 
-    def mov(self, a: str, b: str):
+    def mov(self, a: Register | Constant | MemRef[Register], b: Register | Constant | MemRef[Register]):
         assert self._function is not None
-        self._function.append(f'  mov {a}, {b}')
+        a_str = a.to_asm()
+        b_str = b.to_asm()
+        self._function.append(f'  mov {a_str}, {b_str}')
 
     def ret(self):
         assert self._function is not None
