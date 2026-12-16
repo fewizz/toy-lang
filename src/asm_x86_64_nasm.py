@@ -1,4 +1,4 @@
-from abc import ABC
+from abc import ABC, abstractmethod
 from enum import Enum
 from dataclasses import dataclass, field
 from typing import override
@@ -19,7 +19,12 @@ class OperandSize(Enum):
 
 class Operand(ABC):
 
+    @abstractmethod
     def to_asm(self) -> str:
+        ...
+
+    @abstractmethod
+    def size_bits(self) -> int:
         ...
 
 
@@ -32,6 +37,10 @@ class Register(Operand):
     def to_asm(self) -> str:
         return self.register
 
+    @override
+    def size_bits(self) -> int:
+        return self.size.value
+
 
 @dataclass
 class Constant(Operand):
@@ -41,6 +50,10 @@ class Constant(Operand):
     @override
     def to_asm(self) -> str:
         return str(self.value)
+
+    @override
+    def size_bits(self) -> int:
+        return self.size.value
 
 
 @dataclass
@@ -62,6 +75,10 @@ class MemRef[Op: Operand](Operand):
             offset_str = f'{self.offset}'
 
         return f'{size_str} [{self.operand.to_asm()}{offset_str}]'
+
+    @override
+    def size_bits(self) -> int:
+        return self.size.value
 
 
 RAX = Register(OperandSize._64, 'rax')
