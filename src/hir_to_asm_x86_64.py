@@ -2,7 +2,7 @@ import hir
 import ctypes
 import asm_x86_64_nasm
 import hir_format
-from asm_x86_64_nasm import RAX, EAX, RBX, EBX, RSP, MemRef, OperandSize, Operand, Constant, Register
+from asm_x86_64_nasm import RAX, EAX, RBX, EBX, RSP, RCX, MemRef, OperandSize, Operand, Constant, Register
 from dataclasses import dataclass
 
 
@@ -42,11 +42,40 @@ def hir_to_asm(functions: list[hir.Function]) -> str:
             return f'.L{idx}'
 
         def literal_or_var(e: hir.Expression) -> Register | Constant | MemRef:
-            if isinstance(e, hir.BinaryOperator):
+            if isinstance(e, hir.UnaryOperator):
+                var = literal_or_var(e.operand)
+                if e.op == '&':
+                    dst_offset = stack_alloc(8).rsp_offset
+                    assert isinstance(var, MemRef)
+                    asm.mov(RAX, var.operand)
+                    asm.sub(RAX, Constant(-var.offset, OperandSize._64))
+                    result = MemRef(RSP, -dst_offset, OperandSize._64)
+                    asm.mov(result, RAX)
+                elif e.op == '*':
+                    dst_offset = stack_alloc(var.size_bits()//8).rsp_offset
+                    assert isinstance(e.operand, hir.Variable)
+                    element_size_bits = elements_size_bytes[e.operand.name] * 8
+                    assert isinstance(var, MemRef)
+                    if element_size_bits == 64:
+                        ax = RAX
+                    elif element_size_bits == 32:
+                        ax = EAX
+                    else:
+                        raise NotImplementedError(element_size_bits)
+                    asm.mov(RAX, var)
+                    asm.mov(ax, MemRef(RAX, 0, OperandSize(element_size_bits)))
+                    result = MemRef(RSP, -dst_offset, OperandSize(element_size_bits))
+                    asm.mov(result, ax)
+                else:
+                    raise NotImplementedError(e.op)
+
+                return result
+
+            elif isinstance(e, hir.BinaryOperator):
                 left = literal_or_var(e.left_operand)
                 right = literal_or_var(e.right_operand)
 
-                assert left.size_bits() == right.size_bits()
+                assert left.size_bits() == right.size_bits(), (left, right)
 
                 dst_offset = stack_alloc(left.size_bits()//8).rsp_offset
                 if e.op == '+':
@@ -144,6 +173,9 @@ def hir_to_asm(functions: list[hir.Function]) -> str:
 
                     if isinstance(insn.value, hir.Array):
                         elements_size_bytes[insn.dst.name] = ctypes.sizeof(insn.value.type)
+                    if isinstance(insn.value, hir.UnaryOperator) and insn.value.op == '&':
+                        assert isinstance(insn.value.operand, hir.Variable)
+                        elements_size_bytes[insn.dst.name] = 4  # TODO
 
                     alloc_info = alloc_info_by_var.get(insn.dst.name)
                     if alloc_info is None:
@@ -198,6 +230,23 @@ def hir_to_asm(functions: list[hir.Function]) -> str:
                         asm.shl(RBX, shift)
                         asm.add(RAX, RBX)
                         asm.mov(MemRef(RAX, 0, value_opnd.size), value_opnd)
+                elif isinstance(insn, hir.PointerAssignment):
+                    ptr_opnd = literal_or_var(insn.variable)
+                    value_opnd = literal_or_var(insn.value)
+
+                    element_size_bits = elements_size_bytes[insn.variable.name] * 8
+                    if element_size_bits == 64:
+                        bx = RBX
+                    elif element_size_bits == 32:
+                        bx = EBX
+                    else:
+                        raise NotImplementedError(element_size_bits)
+
+                    asm.mov(RAX, ptr_opnd)
+                    # asm.mov(RCX, MemRef(RAX, 0, OperandSize(64)))
+                    asm.mov(bx, value_opnd)
+                    asm.mov(MemRef(RAX, 0, OperandSize(element_size_bits)), bx)
+
                 else:
                     raise NotImplementedError(type(insn))
 

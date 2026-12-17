@@ -49,8 +49,8 @@ class Constant(Operand):
 
 
 @dataclass
-class MemRef[Op: Operand](Operand):
-    operand: Op
+class MemRef(Operand):
+    operand: Register
     offset: int
     size: OperandSize
 
@@ -72,12 +72,19 @@ class MemRef[Op: Operand](Operand):
     def size_bits(self) -> int:
         return self.size.value
 
+    # @override
+    # def __str__(self) -> str:
+    #     return self.to_asm()
+
 
 RAX = Register(OperandSize(64), 'rax')
 EAX = Register(OperandSize(32), 'eax')
 
 RBX = Register(OperandSize(64), 'rbx')
 EBX = Register(OperandSize(32), 'ebx')
+
+RCX = Register(OperandSize(64), 'rcx')
+ECX = Register(OperandSize(32), 'ecx')
 
 RSP = Register(OperandSize(64), 'rsp')
 
@@ -102,7 +109,7 @@ class x86_64_ASMBuilder():
         assert self._function is not None
         self._function.append(f'  ; {text}')
 
-    def cmp(self, a: str | Register | Constant | MemRef[Register], b: str | Register | Constant | MemRef[Register]):
+    def cmp(self, a: str | Register | Constant | MemRef, b: str | Register | Constant | MemRef):
         assert self._function is not None
         if isinstance(a, Operand):
             a = a.to_asm()
@@ -122,7 +129,7 @@ class x86_64_ASMBuilder():
         assert self._function is not None
         self._function.append(f'  jmp {v}')
 
-    def add(self, a: str | Register | Constant | MemRef[Register], b: str | Register | Constant | MemRef[Register]):
+    def add(self, a: str | Register | Constant | MemRef, b: str | Register | Constant | MemRef):
         assert self._function is not None
         if isinstance(a, Operand):
             a = a.to_asm()
@@ -130,7 +137,7 @@ class x86_64_ASMBuilder():
             b = b.to_asm()
         self._function.append(f'  add {a}, {b}')
 
-    def sub(self, a: str | Register | Constant | MemRef[Register], b: str | Register | Constant | MemRef[Register]):
+    def sub(self, a: str | Register | Constant | MemRef, b: str | Register | Constant | MemRef):
         assert self._function is not None
         if isinstance(a, Operand):
             a = a.to_asm()
@@ -138,12 +145,12 @@ class x86_64_ASMBuilder():
             b = b.to_asm()
         self._function.append(f'  sub {a}, {b}')
 
-    def shl(self, v: Register | Constant | MemRef[Register], shift: int):
+    def shl(self, v: Register | Constant | MemRef, shift: int):
         assert self._function is not None
         v_str = v.to_asm()
         self._function.append(f'  shl {v_str}, {shift}')
 
-    def mov(self, a: Register | Constant | MemRef[Register], b: Register | Constant | MemRef[Register]):
+    def mov(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef):
         assert self._function is not None
         a_str = a.to_asm()
         b_str = b.to_asm()
