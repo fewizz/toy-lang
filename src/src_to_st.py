@@ -374,7 +374,9 @@ def try_parse_statement(cursor: SrcCursor) -> st.Statement:
                     variable_name=result.variable.name, index=result.index, value_expression=expression
                 )
             elif isinstance(result, st.PointerDereference):
-                result = st.PointerAssignment(variable_name=result.variable_name, value_expression=expression)
+                result = st.PointerAssignment(
+                    variable_name=result.variable_name, value_expression=expression
+                )
             else:
                 raise NotImplementedError(type(result))
             cursor.try_skip_whitespaces()

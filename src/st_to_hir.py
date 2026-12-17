@@ -59,6 +59,10 @@ def ast_function_to_hir(function: st.Function):
                 return variables[s.name]
             except KeyError:
                 raise RuntimeError(f'"{s.name}" is not defined')
+        elif isinstance(s, st.VariablePointer):
+            return hir.UnaryOperator(op='&', operand=variables[s.variable_name])
+        elif isinstance(s, st.PointerDereference):
+            return hir.UnaryOperator(op='*', operand=variables[s.variable_name])
         elif isinstance(s, st.BinaryOp):
             left_expression = var_or_literal(parse_expression(s.left))
             right_expression = var_or_literal(parse_expression(s.right))
@@ -127,6 +131,13 @@ def ast_function_to_hir(function: st.Function):
             base_block.instructions.append(hir.ArrayAssignment(
                 variable=variable,
                 index=index,
+                value=value
+            ))
+        elif isinstance(s, st.PointerAssignment):
+            variable = variables[s.variable_name]
+            value = var_or_literal(parse_expression(s.value_expression))
+            base_block.instructions.append(hir.PointerAssignment(
+                variable=variable,
                 value=value
             ))
         elif isinstance(s, st.FunctionCall):

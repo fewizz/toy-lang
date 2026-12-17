@@ -71,6 +71,22 @@ class Literal(Expression):
 
 
 @dataclass
+class UnaryOperator(Expression):
+    op: str
+    operand: Literal | Variable
+
+    @override
+    def variable_refs(self) -> Generator[Variable, None, None]:
+        if isinstance(self.operand, Variable):
+            yield self.operand
+
+    @override
+    def replace_variable_ref(self, a: 'Variable', b: 'Variable') -> None:
+        if self.operand is a:
+            self.operand = b
+
+
+@dataclass
 class BinaryOperator(Expression):
     left_operand: Literal | Variable
     op: str
@@ -156,12 +172,32 @@ class ArrayAssignment(Instruction):
             self.variable = b
         else:
             self.variable.replace_variable_ref(a, b)
-
         if self.index is a:
             self.index = b
         else:
             self.index.replace_variable_ref(a, b)
+        if self.value is a:
+            self.value = b
+        else:
+            self.value.replace_variable_ref(a, b)
 
+
+@dataclass
+class PointerAssignment(Instruction):
+    variable: Variable
+    value: Expression
+
+    @override
+    def variable_refs(self) -> Generator[Expression, None, None]:
+        yield from self.variable.variable_refs()
+        yield from self.value.variable_refs()
+
+    @override
+    def replace_variable_ref(self, a: 'Variable', b: 'Variable') -> None:
+        if self.variable is a:
+            self.variable = b
+        else:
+            self.variable.replace_variable_ref(a, b)
         if self.value is a:
             self.value = b
         else:

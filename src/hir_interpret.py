@@ -18,37 +18,52 @@ def interpret_function(function: hir.Function, args: list[Any], functions: list[
         vars[p.name] = a
 
     def interpret_expression(expression: hir.Expression):
-        if isinstance(expression, hir.BinaryOperator):
+        if isinstance(expression, hir.UnaryOperator):
+            operand = interpret_expression(expression.operand)
+
+            if expression.op == '*':
+                assert isinstance(operand, ctypes._Pointer)
+                return operand.contents
+            elif expression.op == '&':
+                assert isinstance(operand, ctypes._SimpleCData)
+                return ctypes.pointer(operand)
+            else:
+                raise NotImplementedError()
+        elif isinstance(expression, hir.BinaryOperator):
             left = interpret_expression(expression.left_operand)
             right = interpret_expression(expression.right_operand)
 
+            assert isinstance(left, ctypes._SimpleCData)
+            assert type(left) is type(right)
+            result_type = type(left)
+
             if expression.op == '+':
-                return left + right
+                return result_type(left.value + right.value)
             elif expression.op == '-':
-                return left - right
+                return result_type(left.value - right.value)
             elif expression.op == '*':
-                return left * right
+                return result_type(left.value * right.value)
             elif expression.op == '/':
-                return left // right
+                return result_type(left.value // right.value)
             elif expression.op == '>':
-                return left > right
+                return result_type(left.value > right.value)
             elif expression.op == '<':
-                return left < right
+                return result_type(left.value < right.value)
             elif expression.op == '==':
-                return left == right
+                return result_type(left.value == right.value)
             elif expression.op == '>>':
-                return left >> right
+                return result_type(left.value >> right.value)
             elif expression.op == '<<':
-                return left << right
+                return result_type(left.value << right.value)
             elif expression.op == '&':
-                return left & right
+                return result_type(left.value & right.value)
             elif expression.op == '|':
-                return left | right
+                return result_type(left.value | right.value)
             raise NotImplementedError()
         elif isinstance(expression, hir.Variable):
             return vars[expression.name]
         elif isinstance(expression, hir.Literal):
-            return expression.value
+            return type(expression.value)(expression.value.value)
         elif isinstance(expression, hir.Array):
             return (expression.type * expression.size)()
         elif isinstance(expression, hir.ArrayAccess):
@@ -75,6 +90,12 @@ def interpret_function(function: hir.Function, args: list[Any], functions: list[
                 assert isinstance(index, ctypes.c_int32)
                 value = interpret_expression(insn.value)
                 array[index.value] = value
+            elif isinstance(insn, hir.PointerAssignment):
+                ptr = vars[insn.variable.name]
+                value = interpret_expression(insn.value)
+                assert isinstance(ptr, ctypes._Pointer)
+                assert isinstance(value, ctypes._SimpleCData)
+                ptr.contents.value = value.value
             elif isinstance(insn, hir.FunctionCall):
                 args = [interpret_expression(a) for a in insn.arguments]
                 if insn.name == 'print':
