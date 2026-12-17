@@ -5,12 +5,26 @@ import ctypes
 
 def interpret_expression(ast: st.AST, expression: st.Expression, scopes: list[dict[str, Any]]) -> Any:
     if isinstance(expression, st.Literal):
-        return expression.value
+        return type(expression.value)(expression.value.value)
     elif isinstance(expression, st.VariableReference):
-        for vars in reversed(scopes):
-            if expression.name in vars:
-                return vars[expression.name]
+        for scope in reversed(scopes):
+            if expression.name in scope:
+                return scope[expression.name]
         raise RuntimeError(f'No variable "{expression.name}" is defined')
+    elif isinstance(expression, st.VariablePointer):
+        for scope in reversed(scopes):
+            if expression.variable_name in scope:
+                variable = scope[expression.variable_name]
+                ptr = ctypes.pointer(variable)
+                return ptr
+        raise RuntimeError(f'No variable "{expression.variable_name}" is defined')
+    elif isinstance(expression, st.PointerDereference):
+        for scope in reversed(scopes):
+            if expression.variable_name in scope:
+                variable = scope[expression.variable_name]
+                assert isinstance(variable, ctypes._Pointer)
+                return variable.contents
+        raise RuntimeError(f'No variable "{expression.variable_name}" is defined')
     elif isinstance(expression, st.BinaryOp):
         left = interpret_expression(ast, expression.left, scopes)
         right = interpret_expression(ast, expression.right, scopes)
@@ -55,7 +69,7 @@ def interpret_expression(ast: st.AST, expression: st.Expression, scopes: list[di
         result.value = elements
         return result
     elif isinstance(expression, st.ArrayAccess):
-        array = interpret_expression(ast, expression.expression, scopes)
+        array = interpret_expression(ast, expression.variable, scopes)
         index = interpret_expression(ast, expression.index, scopes)
 
         assert isinstance(array, ctypes.Array)
@@ -85,7 +99,7 @@ def interpret_statements(ast: st.AST, statements: list[st.Statement], scopes: li
         if isinstance(s, st.VariableDeclaration):
             if s.name in scopes[-1]:
                 raise RuntimeError(f'Variable "{s.name}" is already defined')
-            scopes[-1][s.name] = interpret_expression(ast, s.expression, scopes)
+            scopes[-1][s.name] = interpret_expression(ast, s.value_expression, scopes)
         elif isinstance(s, st.Scope):
             interpret_statements(ast, s.body, scopes)
         elif isinstance(s, st.Conditional):
@@ -93,25 +107,39 @@ def interpret_statements(ast: st.AST, statements: list[st.Statement], scopes: li
                 interpret_statements(ast, s.true_body, scopes)
             else:
                 interpret_statements(ast, s.false_body, scopes)
-        elif isinstance(s, st.Assignment):
-            for vars in reversed(scopes):
-                if s.name in vars:
-                    vars[s.name] = interpret_expression(ast, s.expression, scopes)
+        elif isinstance(s, st.VariableAssignment):
+            for scope in reversed(scopes):
+                if s.variable_name in scope:
                     break
             else:
-                raise RuntimeError(f'No variable "{s.name}" is defined')
+                raise RuntimeError(f'Variable "{s.variable_name}" is not defined')
+
+            value = interpret_expression(ast, s.value_expression, scopes)
+            scope[s.variable_name] = value
         elif isinstance(s, st.ArrayAssignment):
             for vars in reversed(scopes):
-                if s.name in vars:
-                    array = vars[s.name]
+                if s.variable_name in vars:
+                    array = vars[s.variable_name]
                     break
             else:
-                raise RuntimeError(f'No variable "{s.name}" is defined')
+                raise RuntimeError(f'No variable "{s.variable_name}" is defined')
 
             index = interpret_expression(ast, s.index, scopes)
             assert isinstance(index, ctypes.c_int32)
             assert isinstance(array, ctypes.Array)
-            array.value[index.value] = interpret_expression(ast, s.expression, scopes)
+            array.value[index.value] = interpret_expression(ast, s.value_expression, scopes)
+        elif isinstance(s, st.PointerAssignment):
+            for scope in reversed(scopes):
+                if s.variable_name in scope:
+                    break
+            else:
+                raise RuntimeError(f'No variable "{s.variable_name}" is defined')
+
+            value = interpret_expression(ast, s.value_expression, scopes)
+            ptr_var = scope[s.variable_name]
+            assert isinstance(ptr_var, ctypes._Pointer)
+            ptr_var.contents.value = value.value
+
         elif isinstance(s, st.WhileLoop):
             while interpret_expression(ast, s.expression, scopes):
                 try:

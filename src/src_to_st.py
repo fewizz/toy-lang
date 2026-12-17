@@ -8,6 +8,10 @@ class ParsingException(Exception):
     ...
 
 
+class UnknownTypeException(Exception):
+    ...
+
+
 @dataclass
 class SrcCursor():
     _src: str
@@ -44,16 +48,20 @@ class SrcCursor():
         if not self.try_skip_whitespaces():
             raise ParsingException()
 
-    def pop_digits(self):
+    def try_pop_digits_str(self):
         digits = str()
         for ch in self._src[self._pos:]:
             if ch in string.digits:
                 digits += ch
             else:
                 break
+        self._pos += len(digits)
+        return digits
+
+    def pop_digits_str(self):
+        digits = self.try_pop_digits_str()
         if len(digits) == 0:
             raise ParsingException(f'Expected digits, got "{''.join(self._src[self._pos:][:15])}..."')
-        self._pos += len(digits)
         return digits
 
     def parse_identifier(self):
@@ -93,20 +101,13 @@ def try_parse_expression(cursor: SrcCursor) -> st.Expression:
 
     minus_sign = cursor.try_pop('-')
 
-    digits = list[str]()
+    dereference = bool(cursor.try_pop('*'))
+    pointer = not dereference and bool(cursor.try_pop('&'))
 
-    while (
-        d :=
-        cursor.try_pop('0') or cursor.try_pop('1') or
-        cursor.try_pop('2') or cursor.try_pop('3') or
-        cursor.try_pop('4') or cursor.try_pop('5') or
-        cursor.try_pop('6') or cursor.try_pop('7') or
-        cursor.try_pop('8') or cursor.try_pop('9')
-    ):
-        digits.append(d)
+    digits = cursor.try_pop_digits_str()
 
     if len(digits) > 0:
-        value = int(''.join(digits))
+        value = int(digits)
 
         if minus_sign:
             value = -value
@@ -153,6 +154,10 @@ def try_parse_expression(cursor: SrcCursor) -> st.Expression:
             expression = st.FunctionCall(name=id, arguments=tuple(args))
         else:
             expression = st.VariableReference(name=id)
+            if dereference:
+                expression = st.PointerDereference(variable_name=expression.name)
+            elif pointer:
+                expression = st.VariablePointer(variable_name=expression.name)
 
     cursor.try_skip_whitespaces()
 
@@ -179,112 +184,132 @@ def try_parse_expression(cursor: SrcCursor) -> st.Expression:
 
 
 def try_parse_statement(cursor: SrcCursor) -> st.Statement:
-    try:
+    cursor.try_skip_whitespaces()
+
+    if cursor.starts_with('{'):
+        body = try_parse_statements_body(cursor)
+        return st.Scope(body=body)
+
+    if cursor.try_pop('if'):
+        cursor.try_skip_whitespaces()
+        cursor.pop('(')
+        expression = try_parse_expression(cursor)
+        cursor.try_skip_whitespaces()
+        cursor.pop(')')
+
+        true_body = try_parse_statements_body(cursor)
+
         cursor.try_skip_whitespaces()
 
-        if cursor.starts_with('{'):
-            body = try_parse_statements_body(cursor)
-            return st.Scope(body=body)
+        if cursor.try_pop('else'):
+            false_body = try_parse_statements_body(cursor)
+        else:
+            false_body = []
+
+        return st.Conditional(expression=expression, true_body=true_body, false_body=false_body)
+
+    if cursor.try_pop('while'):
+        cursor.try_skip_whitespaces()
+        cursor.pop('(')
+        expression = try_parse_expression(cursor)
+        cursor.try_skip_whitespaces()
+        cursor.pop(')')
+
+        body = try_parse_statements_body(cursor)
+
+        cursor.try_skip_whitespaces()
+
+        if cursor.try_pop('else'):
+            false_body = try_parse_statements_body(cursor)
+        else:
+            false_body = []
+
+        return st.WhileLoop(expression=expression, body=body, false_body=false_body)
+
+    if cursor.try_pop('do'):
+        cursor.try_skip_whitespaces()
+        body = try_parse_statements_body(cursor)
+        cursor.try_skip_whitespaces()
+
+        id = cursor.parse_identifier()
+        assert id == 'while'
+        cursor.try_skip_whitespaces()
+        cursor.pop('(')
+        expression = try_parse_expression(cursor)
+
+        cursor.try_skip_whitespaces()
+        cursor.pop(')')
+
+        cursor.try_skip_whitespaces()
+        cursor.pop(';')
+
+        return st.DoWhileLoop(body=body, expression=expression)
+
+    if cursor.try_pop('break'):
+        cursor.try_skip_whitespaces()
+        cursor.pop(';')
+        return st.LoopBreak()
+
+    if cursor.try_pop('continue'):
+        cursor.try_skip_whitespaces()
+        cursor.pop(';')
+        return st.LoopContinue()
+
+    if cursor.try_pop('return'):
+        cursor.try_skip_whitespaces()
+        expression = try_parse_expression(cursor)
+        cursor.try_skip_whitespaces()
+        cursor.pop(';')
+        return st.Return(expression=expression)
+
+    tmp = cursor.copy()
+
+    try:
+
+        # cursor_copy = cursor.copy()
+        # try:
+        #     type = try_parse_type(cursor_copy)
+        # except UnknownTypeException:
+        #     ...
+        # else:
+        #     cursor.try_skip_whitespaces()
+        #     variable_name = cursor.parse_identifier()
+        #     cursor.skip_whitespaces()
+        #     cursor.pop('=')
+        #     expression = try_parse_expression(cursor)
+        #     cursor.try_skip_whitespaces()
+        #     cursor.pop(';')
+        #     return st.Assignment(name=first_id, expression=expression)
 
         first_id = cursor.parse_identifier()
         cursor.try_skip_whitespaces()
 
-        if first_id == 'if':
-            cursor.pop('(')
-            expression = try_parse_expression(cursor)
-            cursor.try_skip_whitespaces()
-            cursor.pop(')')
+        # if cursor.try_pop('='):
+        #     cursor.try_skip_whitespaces()
 
-            true_body = try_parse_statements_body(cursor)
+        #     expression = try_parse_expression(cursor)
+        #     cursor.try_skip_whitespaces()
+        #     cursor.pop(';')
+        #     return st.Assignment(name=first_id, expression=expression)
 
-            cursor.try_skip_whitespaces()
+        # tmp_array = cursor.copy()
 
-            if cursor.try_pop('else'):
-                false_body = try_parse_statements_body(cursor)
-            else:
-                false_body = []
-
-            return st.Conditional(expression=expression, true_body=true_body, false_body=false_body)
-
-        if first_id == 'while':
-            cursor.pop('(')
-            expression = try_parse_expression(cursor)
-            cursor.try_skip_whitespaces()
-            cursor.pop(')')
-
-            body = try_parse_statements_body(cursor)
-
-            cursor.try_skip_whitespaces()
-
-            if cursor.try_pop('else'):
-                false_body = try_parse_statements_body(cursor)
-            else:
-                false_body = []
-
-            return st.WhileLoop(expression=expression, body=body, false_body=false_body)
-
-        if first_id == 'do':
-            body = try_parse_statements_body(cursor)
-            cursor.try_skip_whitespaces()
-
-            id = cursor.parse_identifier()
-            assert id == 'while'
-            cursor.try_skip_whitespaces()
-            cursor.pop('(')
-            expression = try_parse_expression(cursor)
-
-            cursor.try_skip_whitespaces()
-            cursor.pop(')')
-
-            cursor.try_skip_whitespaces()
-            cursor.pop(';')
-
-            return st.DoWhileLoop(body=body, expression=expression)
-
-        if first_id == 'break':
-            cursor.try_skip_whitespaces()
-            cursor.pop(';')
-
-            return st.LoopBreak()
-
-        if first_id == 'continue':
-            cursor.try_skip_whitespaces()
-            cursor.pop(';')
-
-            return st.LoopContinue()
-
-        if first_id == 'return':
-            expression = try_parse_expression(cursor)
-            cursor.try_skip_whitespaces()
-            cursor.pop(';')
-            return st.Return(expression=expression)
-
-        if cursor.try_pop('='):
-            cursor.try_skip_whitespaces()
-
-            expression = try_parse_expression(cursor)
-            cursor.try_skip_whitespaces()
-            cursor.pop(';')
-            return st.Assignment(name=first_id, expression=expression)
-
-        tmp = cursor.copy()
-        if tmp.try_pop('['):
-            try:
-                tmp.try_skip_whitespaces()
-                index = try_parse_expression(tmp)
-                tmp.try_skip_whitespaces()
-                tmp.pop(']')
-                tmp.try_skip_whitespaces()
-                tmp.pop('=')
-            except ParsingException:
-                ...
-            else:
-                cursor._pos = tmp._pos
-                cursor.try_skip_whitespaces()
-                expression = try_parse_expression(cursor)
-                cursor.try_skip_whitespaces()
-                cursor.pop(';')
-                return st.ArrayAssignment(name=first_id, index=index, expression=expression)
+        # if cursor.try_pop('['):
+        #     try:
+        #         cursor.try_skip_whitespaces()
+        #         index = try_parse_expression(cursor)
+        #         cursor.try_skip_whitespaces()
+        #         cursor.pop(']')
+        #         cursor.try_skip_whitespaces()
+        #         cursor.pop('=')
+        #     except ParsingException:
+        #         cursor._pos = tmp_array._pos
+        #     else:
+        #         cursor.try_skip_whitespaces()
+        #         expression = try_parse_expression(cursor)
+        #         cursor.try_skip_whitespaces()
+        #         cursor.pop(';')
+        #         return st.ArrayAssignment(name=first_id, index=index, value_expression=expression)
 
         if cursor.try_pop('('):
             args = list[st.Expression]()
@@ -308,11 +333,15 @@ def try_parse_statement(cursor: SrcCursor) -> st.Statement:
             cursor.pop(';')
             return st.FunctionCall(name=first_id, arguments=tuple(args))
 
-        type = first_id
+        type_str = first_id
+
+        if cursor.try_pop('*'):  # указатель
+            type_str += '*'
+            cursor.try_skip_whitespaces()
 
         if cursor.try_pop('['):
-            size = cursor.pop_digits()
-            type += f'[{size}]'
+            size = cursor.pop_digits_str()
+            type_str += f'[{size}]'
             cursor.pop(']')
             cursor.skip_whitespaces()
 
@@ -325,12 +354,33 @@ def try_parse_statement(cursor: SrcCursor) -> st.Statement:
         cursor.try_skip_whitespaces()
         cursor.pop(';')
 
-        return st.VariableDeclaration(type=parse_type(first_id), name=name, expression=expression)
+        return st.VariableDeclaration(type=parse_type(first_id), name=name, value_expression=expression)
 
     except ParsingException:
-        expression = try_parse_expression(cursor)
+        cursor._pos = tmp._pos
+
+        result = try_parse_expression(cursor)
+        cursor.try_skip_whitespaces()
+
+        if cursor.try_pop('='):
+            assert isinstance(result, st.VariableReference | st.ArrayAccess | st.PointerDereference), type(result)
+            cursor.try_skip_whitespaces()
+            expression = try_parse_expression(cursor)
+            if isinstance(result, st.VariableReference):
+                result = st.VariableAssignment(result.name, value_expression=expression)
+            elif isinstance(result, st.ArrayAccess):
+                assert isinstance(result.variable, st.VariableReference)
+                result = st.ArrayAssignment(
+                    variable_name=result.variable.name, index=result.index, value_expression=expression
+                )
+            elif isinstance(result, st.PointerDereference):
+                result = st.PointerAssignment(variable_name=result.variable_name, value_expression=expression)
+            else:
+                raise NotImplementedError(type(result))
+            cursor.try_skip_whitespaces()
+
         cursor.pop(';')
-        return expression
+        return result
 
 
 def try_parse_statements_body(cursor: SrcCursor) -> list[st.Statement]:
@@ -348,14 +398,31 @@ def try_parse_statements_body(cursor: SrcCursor) -> list[st.Statement]:
     return body
 
 
-def parse_simple_type(type: str) -> type[ctypes._SimpleCData]:
+def parse_simple_type(type: str) -> type[ctypes._SimpleCData | ctypes._Pointer]:
     if type == 'int':
         return ctypes.c_int32
     else:
-        raise NotImplementedError(type)
+        raise UnknownTypeException(type)
 
 
-def parse_type(type: str) -> type[ctypes._SimpleCData | ctypes.Array]:
+def try_parse_type(cursor: SrcCursor) -> type[ctypes._SimpleCData | ctypes._Pointer | ctypes.Array]:
+    size = None
+    result = parse_simple_type(cursor.parse_identifier())
+
+    if cursor.try_pop('['):
+        cursor.try_skip_whitespaces()
+        size = int(cursor.pop_digits_str())
+        cursor.try_skip_whitespaces()
+        result = result * size
+
+    if cursor.try_pop('*'):
+        cursor.try_skip_whitespaces()
+        result = ctypes.POINTER(result)
+
+    return result
+
+
+def parse_type(type: str) -> type[ctypes._SimpleCData | ctypes._Pointer | ctypes.Array]:
     size = None
     element_type_str = type
 
@@ -364,6 +431,8 @@ def parse_type(type: str) -> type[ctypes._SimpleCData | ctypes.Array]:
         size_str = type[start_idx+1:-1]
         size = int(size_str)
         element_type_str = type[:start_idx]
+    elif type.endswith('*'):
+        element_type_str = type[:-1]
 
     element_type = parse_simple_type(element_type_str)
 

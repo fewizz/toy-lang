@@ -51,7 +51,7 @@ def ast_function_to_hir(function: st.Function):
             e = var_or_temp(e)
         return e
 
-    def parse_expression(s: st.Expression, v: hir.Variable | None = None) -> hir.Expression:
+    def parse_expression(s: st.Expression, dst_var: hir.Variable | None = None) -> hir.Expression:
         if isinstance(s, st.Literal):
             return hir.Literal(value=s.value)
         elif isinstance(s, st.VariableReference):
@@ -74,12 +74,9 @@ def ast_function_to_hir(function: st.Function):
                 arguments=args
             )
         elif isinstance(s, st.Array):
-            array_expression = hir.Array(
-                type=ctypes.c_int32,
-                size=len(s.elements)
-            )
-            if v:
-                var = v
+            array_expression = hir.Array(type=ctypes.c_int32, size=len(s.elements))
+            if dst_var:
+                var = dst_var
                 base_block.instructions.append(hir.Assignment(dst=var, value=array_expression))
             else:
                 var = var_or_temp(array_expression)
@@ -92,7 +89,7 @@ def ast_function_to_hir(function: st.Function):
                 ))
             return var
         elif isinstance(s, st.ArrayAccess):
-            array = var_or_temp(parse_expression(s.expression))
+            array = var_or_temp(parse_expression(s.variable))
             index = var_or_literal(parse_expression(s.index))
             return hir.ArrayAccess(varialbe=array, index=index)
         else:
@@ -105,16 +102,18 @@ def ast_function_to_hir(function: st.Function):
     ):
         nonlocal base_block
 
-        if isinstance(s, st.VariableDeclaration) or isinstance(s, st.Assignment):
+        if isinstance(s, st.VariableDeclaration) or isinstance(s, st.VariableAssignment):
+            variable = None
+
             if isinstance(s, st.VariableDeclaration):
                 if s.name in variables:
                     raise RuntimeError(f'variable "{s.name}" is already declared')
                 variable = hir.Variable(name=s.name)
                 variables[s.name] = variable
             else:
-                variable = variables[s.name]
+                variable = variables[s.variable_name]
 
-            expression = parse_expression(s.expression, variable)
+            expression = parse_expression(s.value_expression, variable)
             # No need to assign self
             if expression is not variable:
                 base_block.instructions.append(hir.Assignment(
@@ -122,9 +121,9 @@ def ast_function_to_hir(function: st.Function):
                     value=expression
                 ))
         elif isinstance(s, st.ArrayAssignment):
-            variable = variables[s.name]
+            variable = variables[s.variable_name]
             index = var_or_literal(parse_expression(s.index))
-            value = var_or_literal(parse_expression(s.expression))
+            value = var_or_literal(parse_expression(s.value_expression))
             base_block.instructions.append(hir.ArrayAssignment(
                 variable=variable,
                 index=index,

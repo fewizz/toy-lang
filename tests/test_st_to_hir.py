@@ -153,7 +153,7 @@ def test_st_to_hir_array():
     assert isinstance(insn, hir.Assignment)
     assert insn.dst.name == 'x'
     assert isinstance(insn.value, hir.Array)
-    assert insn.value.size.value.value == 4  # type: ignore
+    assert insn.value.size == 4
 
     insn = bb[0].instructions[1]
     assert isinstance(insn, hir.ArrayAssignment)

@@ -295,7 +295,7 @@ class Return(Jump):
 @dataclass
 class ParameterNameAndType():
     name: str
-    type: type[ctypes._SimpleCData]
+    type: type[ctypes._SimpleCData | ctypes._Pointer]
 
 
 @dataclass

@@ -40,28 +40,34 @@ class Array(Expression):
 
 @dataclass(unsafe_hash=True)
 class ArrayAccess(Expression):
-    expression: Expression
+    variable: Expression
     index: Expression
 
 
 @dataclass
 class VariableDeclaration(Statement):
-    type: type[ctypes._SimpleCData | ctypes.Array]
+    type: type[ctypes._SimpleCData | ctypes._Pointer | ctypes.Array]
     name: str
-    expression: Expression
+    value_expression: Expression
 
 
 @dataclass
-class Assignment(Statement):
-    name: str
-    expression: Expression
+class VariableAssignment(Statement):
+    variable_name: str
+    value_expression: Expression
 
 
 @dataclass
 class ArrayAssignment(Statement):
-    name: str
+    variable_name: str
     index: Expression
-    expression: Expression
+    value_expression: Expression
+
+
+@dataclass
+class PointerAssignment(Statement):
+    variable_name: str
+    value_expression: Expression
 
 
 @dataclass
@@ -69,6 +75,16 @@ class Conditional(Statement):
     expression: Expression
     true_body: list[Statement]
     false_body: list[Statement]
+
+
+@dataclass
+class PointerDereference(Expression):
+    variable_name: str
+
+
+@dataclass
+class VariablePointer(Expression):
+    variable_name: str
 
 
 @dataclass
@@ -107,13 +123,13 @@ class Return(Statement):
 @dataclass
 class ParameterNameAndType():
     name: str
-    type: type[ctypes._SimpleCData]
+    type: type[ctypes._SimpleCData | ctypes._Pointer]
 
 
 @dataclass
 class Function():
     name: str
-    return_type: type[ctypes._SimpleCData]
+    return_type: type[ctypes._SimpleCData | ctypes._Pointer]
     parameters: list[ParameterNameAndType]
     body: list[Statement]
 
