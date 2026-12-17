@@ -5,7 +5,7 @@ def format_expression(expression: hir.Expression) -> str:
     if isinstance(expression, hir.Variable):
         return expression.name
     elif isinstance(expression, hir.Literal):
-        return str(expression.value)
+        return str(expression.value.value)
     if isinstance(expression, hir.FunctionCall):
         args_str = ', '.join(format_expression(a) for a in expression.arguments)
         return f'{expression.name}({args_str})'
@@ -28,7 +28,7 @@ def format_instruction(instruction: hir.Instruction):
     elif isinstance(instruction, hir.Assignment):
         return f'{instruction.dst} = {format_expression(instruction.value)}'
     elif isinstance(instruction, hir.ArrayAssignment):
-        return f'{instruction.variable}[{instruction.index}] = {format_expression(instruction.value)}'
+        return f'{instruction.variable}[{format_expression(instruction.index)}] = {format_expression(instruction.value)}'  # noqa
     else:
         raise NotImplementedError(type(instruction))
 

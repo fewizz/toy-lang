@@ -74,30 +74,30 @@ def hir_to_asm(functions: list[hir.Function]) -> str:
                     asm.mov(MemRef(RSP, -dst_offset, left.size), left)
                     asm.add(MemRef(RSP, -dst_offset, left.size), right)
                 elif e.op == '<':
-                    asm.mov(EAX, Constant(0, OperandSize._32))
+                    asm.mov(EAX, Constant(0, OperandSize(32)))
                     asm.cmp(left, right)
                     asm.set_l('al')
-                    asm.mov(MemRef(RSP, -dst_offset, OperandSize._32), EAX)
+                    asm.mov(MemRef(RSP, -dst_offset, OperandSize(32)), EAX)
                 else:
                     raise NotImplementedError(e.op)
                 return MemRef(RSP, -dst_offset, left.size)
             elif isinstance(e, hir.Literal):
                 if type(e.value) is ctypes.c_int32:
-                    return Constant(e.value.value, OperandSize.from_value(32))
+                    return Constant(e.value.value, OperandSize(32))
                 else:
                     raise NotImplementedError(type(e.value))
             elif isinstance(e, hir.Variable):
                 alloc_info = alloc_info_by_var[e.name]
                 size = alloc_info.element_size_bytes * 8
-                return MemRef(RSP, -alloc_info.rsp_offset, OperandSize.from_value(size))
+                return MemRef(RSP, -alloc_info.rsp_offset, OperandSize(size))
             elif isinstance(e, hir.Array):
                 element_size_bytes = ctypes.sizeof(e.type)
                 data_offset = stack_alloc(element_size_bytes, e.size).rsp_offset
-                ptr_offset = stack_alloc(element_size_bytes, e.size).rsp_offset
+                ptr_offset = stack_alloc(8).rsp_offset
                 asm.mov(RAX, RSP)
-                asm.sub(RAX, Constant(data_offset, OperandSize._64))
-                asm.mov(MemRef(RSP, -ptr_offset, OperandSize._64), RAX)
-                return MemRef(RSP, -ptr_offset, OperandSize._64)
+                asm.sub(RAX, Constant(data_offset, OperandSize(64)))
+                asm.mov(MemRef(RSP, -ptr_offset, OperandSize(64)), RAX)
+                return MemRef(RSP, -ptr_offset, OperandSize(64))
             elif isinstance(e, hir.ArrayAccess):
                 array_opnd = literal_or_var(e.varialbe)
                 index_opnd = literal_or_var(e.index)
@@ -121,22 +121,15 @@ def hir_to_asm(functions: list[hir.Function]) -> str:
                 else:
                     raise NotImplementedError(index_opnd.size_bits)
 
-                if array_opnd.size_bits() == 64:
-                    asm.mov(RAX, array_opnd)
-                    asm.add(RAX, RBX)
-                    result = MemRef(RSP, -dst_offset, OperandSize.from_value(64))
-                    asm.mov(RBX, result)
-                    asm.mov(RBX, MemRef(RAX, 0, OperandSize._64))
-                    asm.mov(result, RBX)
-                    return result
-                elif array_opnd.size_bits() == 32:
-                    asm.mov(EAX, array_opnd)
-                    asm.add(EAX, EBX)
-                    result = MemRef(RSP, -dst_offset, OperandSize.from_value(32))
-                    asm.mov(result, MemRef(EAX, 0, OperandSize._32))
-                    return result
-                else:
-                    raise NotImplementedError(array_opnd.size_bits())
+                assert array_opnd.size_bits() == 64
+
+                asm.mov(RAX, array_opnd)
+                asm.add(RAX, RBX)
+                asm.mov(RAX, MemRef(RAX, 0, OperandSize(64)))
+
+                result = MemRef(RSP, -dst_offset, OperandSize(64))
+                asm.mov(result, RAX)
+                return result
             else:
                 raise NotImplementedError(type(insn))
 
@@ -161,19 +154,19 @@ def hir_to_asm(functions: list[hir.Function]) -> str:
                     offset = alloc_info.rsp_offset
 
                     if src_opnd.size.value == 64:
-                        dst_opnd = MemRef(RSP, -offset, OperandSize._64)
+                        dst_opnd = MemRef(RSP, -offset, OperandSize(64))
                     elif src_opnd.size.value == 32:
-                        dst_opnd = MemRef(RSP, -offset, OperandSize._32)
+                        dst_opnd = MemRef(RSP, -offset, OperandSize(32))
                     else:
                         raise NotImplementedError(src_opnd.size.value)
 
                     if src_opnd != dst_opnd:
                         # Нельзя mov'ать между memory ref'ами
                         if isinstance(dst_opnd, MemRef) and isinstance(src_opnd, MemRef):
-                            if src_opnd.size == OperandSize._64:
+                            if src_opnd.size == OperandSize(64):
                                 asm.mov(RAX, src_opnd)
                                 src_opnd = RAX
-                            elif src_opnd.size == OperandSize._32:
+                            elif src_opnd.size == OperandSize(32):
                                 asm.mov(EAX, src_opnd)
                                 src_opnd = EAX
                             else:

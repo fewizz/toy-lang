@@ -8,14 +8,6 @@ class OperandSize(Enum):
     _64 = 64
     _32 = 32
 
-    @staticmethod
-    def from_value(v: int):
-        if v == 64:
-            return OperandSize._64
-        if v == 32:
-            return OperandSize._32
-        raise NotImplementedError(v)
-
 
 class Operand(ABC):
 
@@ -65,7 +57,7 @@ class MemRef[Op: Operand](Operand):
     @override
     def to_asm(self) -> str:
         size_str = 'DWORD'
-        if self.size == OperandSize._64:
+        if self.size == OperandSize(64):
             size_str = 'QWORD'
 
         offset_str = ''
@@ -81,13 +73,13 @@ class MemRef[Op: Operand](Operand):
         return self.size.value
 
 
-RAX = Register(OperandSize._64, 'rax')
-EAX = Register(OperandSize._32, 'eax')
+RAX = Register(OperandSize(64), 'rax')
+EAX = Register(OperandSize(32), 'eax')
 
-RBX = Register(OperandSize._64, 'rbx')
-EBX = Register(OperandSize._32, 'ebx')
+RBX = Register(OperandSize(64), 'rbx')
+EBX = Register(OperandSize(32), 'ebx')
 
-RSP = Register(OperandSize._64, 'rsp')
+RSP = Register(OperandSize(64), 'rsp')
 
 
 @dataclass
