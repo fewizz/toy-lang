@@ -1,5 +1,5 @@
 import argparse
-import src_to_st
+import toy_to_st
 import st_to_hir
 import hir_format
 import hir_to_asm_x86_64
@@ -34,7 +34,7 @@ def main():
             print(text)
 
     with open(args.file) as o:
-        ast = src_to_st.parse_ast(o.read())
+        ast = toy_to_st.parse_ast(o.read())
 
     if args.ast:
         ast_str = pprint.pformat(ast)

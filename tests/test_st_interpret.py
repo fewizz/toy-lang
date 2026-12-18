@@ -1,18 +1,18 @@
 import st
 import st_interpret
-import src_to_st
+import toy_to_st
 import ctypes
 
 
 def test_assignment():
-    s = src_to_st.try_parse_statement(src_to_st.SrcCursor('x = 0;'))
+    s = toy_to_st.try_parse_statement(toy_to_st.SrcCursor('x = 0;'))
     assert isinstance(s, st.VariableAssignment)
     assert s.variable_name == 'x'
     assert isinstance(s.value_expression, st.Literal) and s.value_expression.value.value == 0
 
 
 def test_variable_declaration():
-    s = src_to_st.try_parse_statement(src_to_st.SrcCursor('int x = 0;'))
+    s = toy_to_st.try_parse_statement(toy_to_st.SrcCursor('int x = 0;'))
     assert isinstance(s, st.VariableDeclaration)
     assert s.type == ctypes.c_int32
     assert s.name == 'x'
@@ -20,17 +20,17 @@ def test_variable_declaration():
 
 
 def test_function_call():
-    s = src_to_st.try_parse_expression(src_to_st.SrcCursor('f()'))
+    s = toy_to_st.try_parse_expression(toy_to_st.SrcCursor('f()'))
     assert isinstance(s, st.FunctionCall)
     assert s.name == 'f'
     assert s.arguments == tuple()
 
-    s = src_to_st.try_parse_expression(src_to_st.SrcCursor('f(x)'))
+    s = toy_to_st.try_parse_expression(toy_to_st.SrcCursor('f(x)'))
     assert isinstance(s, st.FunctionCall)
     assert s.name == 'f'
     assert s.arguments == (st.VariableReference('x'),)
 
-    s = src_to_st.try_parse_expression(src_to_st.SrcCursor('f(0, 2)'))
+    s = toy_to_st.try_parse_expression(toy_to_st.SrcCursor('f(0, 2)'))
     assert isinstance(s, st.FunctionCall)
     assert s.name == 'f'
     assert [a.value.value for a in s.arguments] == [  # type: ignore
@@ -39,7 +39,7 @@ def test_function_call():
 
 
 def test_inner_scopes():
-    function = src_to_st.try_parse_function(src_to_st.SrcCursor("""
+    function = toy_to_st.try_parse_function(toy_to_st.SrcCursor("""
     int f() {
         int i = 1;
         int result = i;
@@ -69,7 +69,7 @@ def test_inner_scopes():
 
 
 def test_do_while():
-    function = src_to_st.try_parse_function(src_to_st.SrcCursor("""
+    function = toy_to_st.try_parse_function(toy_to_st.SrcCursor("""
     int f() {
         int i = 0;
         do {
@@ -84,7 +84,7 @@ def test_do_while():
 
 
 def test_break_from_loop_middle():
-    function = src_to_st.try_parse_function(src_to_st.SrcCursor("""
+    function = toy_to_st.try_parse_function(toy_to_st.SrcCursor("""
     int f() {
         int i = 1;
         int l = 0;
@@ -107,7 +107,7 @@ def test_break_from_loop_middle():
 
 
 def test_continue_in_while_loop():
-    function = src_to_st.try_parse_function(src_to_st.SrcCursor("""
+    function = toy_to_st.try_parse_function(toy_to_st.SrcCursor("""
     int f() {
         int i = 0;
         int l = 0;
@@ -133,7 +133,7 @@ def test_continue_in_while_loop():
 
 
 def test_while_loop_else():
-    function = src_to_st.try_parse_function(src_to_st.SrcCursor("""
+    function = toy_to_st.try_parse_function(toy_to_st.SrcCursor("""
     int f() {
         int i = 0;
         while (i < 2) {
@@ -156,7 +156,7 @@ def test_while_loop_else():
 
 
 def test_if_else_inside_do_while_loop():
-    function = src_to_st.try_parse_function(src_to_st.SrcCursor("""
+    function = toy_to_st.try_parse_function(toy_to_st.SrcCursor("""
     int f() {
         int i = 0;
         do {
@@ -181,7 +181,7 @@ def test_if_else_inside_do_while_loop():
 
 
 def test_array():
-    function = src_to_st.try_parse_function(src_to_st.SrcCursor("""
+    function = toy_to_st.try_parse_function(toy_to_st.SrcCursor("""
     int f() {
         int[5] a = [4, 5, 6, 7, 8];
         a[1] = 42;

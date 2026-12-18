@@ -1,11 +1,11 @@
 import st
 import hir
-import src_to_st
+import toy_to_st
 import st_to_hir
 
 
 def test_hir_while_loop_continue():
-    function = src_to_st.try_parse_function(src_to_st.SrcCursor("""
+    function = toy_to_st.try_parse_function(toy_to_st.SrcCursor("""
     int f() {
         int i = 0;
         while (i < 2) {
@@ -42,7 +42,7 @@ def test_hir_while_loop_continue():
 
 
 def test_hir_return_from_while_loop():
-    function = src_to_st.try_parse_function(src_to_st.SrcCursor("""
+    function = toy_to_st.try_parse_function(toy_to_st.SrcCursor("""
     int f() {
         while (1) {
             return 0;
@@ -65,7 +65,7 @@ def test_hir_return_from_while_loop():
 
 
 def test_hir_while_loop_break():
-    function = src_to_st.try_parse_function(src_to_st.SrcCursor("""
+    function = toy_to_st.try_parse_function(toy_to_st.SrcCursor("""
     int f() {
         int i = 0;
         while (1) {
@@ -94,7 +94,7 @@ def test_hir_while_loop_break():
 
 
 def test_hir_if_else_inside_do_while_loop():
-    function = src_to_st.try_parse_function(src_to_st.SrcCursor("""
+    function = toy_to_st.try_parse_function(toy_to_st.SrcCursor("""
     int f() {
         int i = 0;
         do {
@@ -136,7 +136,7 @@ def test_hir_if_else_inside_do_while_loop():
 
 
 def test_st_to_hir_array():
-    function = src_to_st.try_parse_function(src_to_st.SrcCursor("""
+    function = toy_to_st.try_parse_function(toy_to_st.SrcCursor("""
     int f() {
         int[4] x = [2, 3, 4, 5];
         return 0;
