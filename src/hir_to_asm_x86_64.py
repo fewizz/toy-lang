@@ -110,10 +110,7 @@ def hir_to_asm(functions: list[hir.Function], asm: asm_x86_64.x86_64_ASMBuilder)
                     raise NotImplementedError(e.op)
                 return MemRef(RSP, -dst_offset, left.size)
             elif isinstance(e, hir.Literal):
-                if type(e.value) is ctypes.c_int32:
-                    return Constant(e.value.value, OperandSize(32))
-                else:
-                    raise NotImplementedError(type(e.value))
+                return Constant(e.value.value, OperandSize(ctypes.sizeof(e.value)*8))
             elif isinstance(e, hir.Variable):
                 alloc_info = alloc_info_by_var[e.name]
                 size = alloc_info.element_size_bytes * 8
@@ -178,12 +175,7 @@ def hir_to_asm(functions: list[hir.Function], asm: asm_x86_64.x86_64_ASMBuilder)
 
                     offset = alloc_info.rsp_offset
 
-                    if src_opnd.size.value == 64:
-                        dst_opnd = MemRef(RSP, -offset, OperandSize(64))
-                    elif src_opnd.size.value == 32:
-                        dst_opnd = MemRef(RSP, -offset, OperandSize(32))
-                    else:
-                        raise NotImplementedError(src_opnd.size.value)
+                    dst_opnd = MemRef(RSP, -offset, src_opnd.size)
 
                     if src_opnd != dst_opnd:
                         # Нельзя mov'ать между memory ref'ами

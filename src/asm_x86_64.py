@@ -7,6 +7,8 @@ from typing import override
 class OperandSize(Enum):
     _64 = 64
     _32 = 32
+    _16 = 16
+    _8 = 8
 
 
 class Operand(ABC):

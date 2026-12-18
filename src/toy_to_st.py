@@ -112,7 +112,27 @@ def try_parse_expression(cursor: SrcCursor) -> st.Expression:
 
         if minus_sign:
             value = -value
-        expression = st.Literal(ctypes.c_int32(value))
+
+        if cursor.try_pop('i64s'):
+            type = ctypes.c_int64
+        elif cursor.try_pop('i64u'):
+            type = ctypes.c_uint64
+        elif cursor.try_pop('i32s'):
+            type = ctypes.c_int32
+        elif cursor.try_pop('i32u'):
+            type = ctypes.c_uint32
+        elif cursor.try_pop('i16s'):
+            type = ctypes.c_int16
+        elif cursor.try_pop('i16u'):
+            type = ctypes.c_uint16
+        elif cursor.try_pop('i8s'):
+            type = ctypes.c_int8
+        elif cursor.try_pop('i8u'):
+            type = ctypes.c_uint8
+        else:
+            type = ctypes.c_int32
+
+        expression = st.Literal(type(value))
     elif cursor.try_pop('('):
         expression = try_parse_expression(cursor)
         cursor.try_skip_whitespaces()
@@ -321,9 +341,10 @@ def try_parse_statement(cursor: SrcCursor) -> st.Statement:
         if cursor.try_pop('='):
             assert isinstance(result, st.VariableReference | st.ArrayAccess | st.PointerDereference), type(result)
             cursor.try_skip_whitespaces()
-            expression = try_parse_expression(cursor)
+            value_expression = try_parse_expression(cursor)
+
             if isinstance(result, st.VariableReference):
-                result = st.VariableAssignment(result.name, value_expression=expression)
+                result = st.VariableAssignment(result.name, value_expression=value_expression)
             elif isinstance(result, st.ArrayAccess):
                 assert isinstance(result.variable, st.VariableReference)
                 result = st.ArrayAssignment(
@@ -335,6 +356,7 @@ def try_parse_statement(cursor: SrcCursor) -> st.Statement:
                 )
             else:
                 raise NotImplementedError(type(result))
+
             cursor.try_skip_whitespaces()
 
         cursor.pop(';')

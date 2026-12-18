@@ -66,6 +66,9 @@ def ast_function_to_hir(a: st.AST, function: st.Function):
         elif isinstance(s, st.BinaryOp):
             left_expression = var_or_literal(parse_expression(s.left))
             right_expression = var_or_literal(parse_expression(s.right))
+            left_type = left_expression.result_type()
+            right_type = right_expression.result_type()
+            assert left_type is right_type, (left_type, right_type)
             return hir.BinaryOperator(
                 left_operand=left_expression,
                 op=s.op,
@@ -122,6 +125,12 @@ def ast_function_to_hir(a: st.AST, function: st.Function):
                 variable = variables[s.variable_name]
 
             expression = parse_expression(s.value_expression, variable)
+
+            expression_type = expression.result_type()
+            variable_type = variable.result_type()
+
+            assert expression_type is variable_type, (expression_type, variable_type)
+
             # No need to assign self
             if expression is not variable:
                 base_block.instructions.append(hir.Assignment(
