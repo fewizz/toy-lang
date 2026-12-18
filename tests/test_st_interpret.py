@@ -12,7 +12,7 @@ def test_assignment():
 
 
 def test_variable_declaration():
-    s = toy_to_st.try_parse_statement(toy_to_st.SrcCursor('int x = 0;'))
+    s = toy_to_st.try_parse_statement(toy_to_st.SrcCursor('i32s x = 0;'))
     assert isinstance(s, st.VariableDeclaration)
     assert s.type == ctypes.c_int32
     assert s.name == 'x'
@@ -40,18 +40,18 @@ def test_function_call():
 
 def test_inner_scopes():
     function = toy_to_st.try_parse_function(toy_to_st.SrcCursor("""
-    int f() {
-        int i = 1;
-        int result = i;
+    i32s f() {
+        i32s i = 1;
+        i32s result = i;
 
         {
             result = result + i;
-            int i = 2;
+            i32s i = 2;
             result = result + i;
 
             {
                 result = result + i;
-                int i = 3;
+                i32s i = 3;
                 result = result + i;
             }
 
@@ -70,8 +70,8 @@ def test_inner_scopes():
 
 def test_do_while():
     function = toy_to_st.try_parse_function(toy_to_st.SrcCursor("""
-    int f() {
-        int i = 0;
+    i32s f() {
+        i32s i = 0;
         do {
             i = i + 2;
         } while (i < 5);
@@ -85,9 +85,9 @@ def test_do_while():
 
 def test_break_from_loop_middle():
     function = toy_to_st.try_parse_function(toy_to_st.SrcCursor("""
-    int f() {
-        int i = 1;
-        int l = 0;
+    i32s f() {
+        i32s i = 1;
+        i32s l = 0;
         while (1) {
             if (l == 0) {
                 i = 40;
@@ -108,9 +108,9 @@ def test_break_from_loop_middle():
 
 def test_continue_in_while_loop():
     function = toy_to_st.try_parse_function(toy_to_st.SrcCursor("""
-    int f() {
-        int i = 0;
-        int l = 0;
+    i32s f() {
+        i32s i = 0;
+        i32s l = 0;
         while (l < 2) {
             if (l == 0) {
                 l = l + 1;
@@ -134,8 +134,8 @@ def test_continue_in_while_loop():
 
 def test_while_loop_else():
     function = toy_to_st.try_parse_function(toy_to_st.SrcCursor("""
-    int f() {
-        int i = 0;
+    i32s f() {
+        i32s i = 0;
         while (i < 2) {
             i = i + 1;
 
@@ -157,8 +157,8 @@ def test_while_loop_else():
 
 def test_if_else_inside_do_while_loop():
     function = toy_to_st.try_parse_function(toy_to_st.SrcCursor("""
-    int f() {
-        int i = 0;
+    i32s f() {
+        i32s i = 0;
         do {
             if (i == 0) {
                 i = i + 4;
@@ -182,8 +182,8 @@ def test_if_else_inside_do_while_loop():
 
 def test_array():
     function = toy_to_st.try_parse_function(toy_to_st.SrcCursor("""
-    int f() {
-        int[5] a = [4, 5, 6, 7, 8];
+    i32s f() {
+        i32s[5] a = [4, 5, 6, 7, 8];
         a[1] = 42;
         return a[1] + a[2];
     }

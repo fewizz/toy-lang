@@ -357,8 +357,26 @@ def try_parse_statements_body(cursor: SrcCursor) -> list[st.Statement]:
 
 
 def parse_simple_type(type: str) -> type[ctypes._SimpleCData | ctypes._Pointer]:
-    if type == 'int':
+    if type == 'i64u':
+        return ctypes.c_uint64
+    if type == 'i64s':
+        return ctypes.c_int64
+
+    if type == 'i32u':
+        return ctypes.c_uint32
+    if type == 'i32s':
         return ctypes.c_int32
+
+    if type == 'i16u':
+        return ctypes.c_uint16
+    if type == 'i16s':
+        return ctypes.c_int16
+
+    if type == 'i8u':
+        return ctypes.c_uint8
+    if type == 'i8s':
+        return ctypes.c_int8
+
     else:
         raise UnknownTypeException(type)
 
