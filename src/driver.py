@@ -3,6 +3,7 @@ import toy_to_st
 import st_to_hir
 import hir_format
 import hir_to_asm_x86_64
+import asm_x86_64_nasm
 import tempfile
 import subprocess
 import pathlib
@@ -48,7 +49,7 @@ def main():
         print_or_write_to_output_file(hir_str)
         return
 
-    asm_str = hir_to_asm_x86_64.hir_to_asm(hir)
+    asm_str = hir_to_asm_x86_64.hir_to_asm(hir, asm_x86_64_nasm.x86_64_ASMBuilderNASM())
 
     if args.asm:
         print_or_write_to_output_file(asm_str)

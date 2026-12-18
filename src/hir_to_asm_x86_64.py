@@ -1,8 +1,8 @@
 import hir
 import ctypes
-import asm_x86_64_nasm
+import asm_x86_64
 import hir_format
-from asm_x86_64_nasm import RAX, EAX, RBX, EBX, RSP, MemRef, OperandSize, Operand, Constant, Register
+from asm_x86_64 import RAX, EAX, RBX, EBX, RSP, MemRef, OperandSize, Operand, Constant, Register
 from dataclasses import dataclass
 
 
@@ -13,8 +13,7 @@ class StackAllocInfo:
     element_count: int
 
 
-def hir_to_asm(functions: list[hir.Function]) -> str:
-    asm = asm_x86_64_nasm.x86_64_ASMBuilder()
+def hir_to_asm(functions: list[hir.Function], asm: asm_x86_64.x86_64_ASMBuilder) -> str:
 
     for f in functions:
         asm.function(f.name)

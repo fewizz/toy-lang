@@ -1,169 +1,97 @@
-from abc import ABC, abstractmethod
-from enum import Enum
 from dataclasses import dataclass, field
 from typing import override
-
-
-class OperandSize(Enum):
-    _64 = 64
-    _32 = 32
-
-
-class Operand(ABC):
-
-    @abstractmethod
-    def to_asm(self) -> str:
-        ...
-
-    @abstractmethod
-    def size_bits(self) -> int:
-        ...
+from asm_x86_64 import x86_64_ASMBuilder, Register, Constant, MemRef, Operand
 
 
 @dataclass
-class Register(Operand):
-    size: OperandSize
-    register: str
-
-    @override
-    def to_asm(self) -> str:
-        return self.register
-
-    @override
-    def size_bits(self) -> int:
-        return self.size.value
-
-
-@dataclass
-class Constant(Operand):
-    value: int
-    size: OperandSize
-
-    @override
-    def to_asm(self) -> str:
-        return str(self.value)
-
-    @override
-    def size_bits(self) -> int:
-        return self.size.value
-
-
-@dataclass
-class MemRef(Operand):
-    operand: Register
-    offset: int
-    size: OperandSize
-
-    @override
-    def to_asm(self) -> str:
-        size_str = 'DWORD'
-        if self.size == OperandSize(64):
-            size_str = 'QWORD'
-
-        offset_str = ''
-        if self.offset > 0:
-            offset_str = f'+{self.offset}'
-        if self.offset < 0:
-            offset_str = f'{self.offset}'
-
-        return f'{size_str} [{self.operand.to_asm()}{offset_str}]'
-
-    @override
-    def size_bits(self) -> int:
-        return self.size.value
-
-    # @override
-    # def __str__(self) -> str:
-    #     return self.to_asm()
-
-
-RAX = Register(OperandSize(64), 'rax')
-EAX = Register(OperandSize(32), 'eax')
-
-RBX = Register(OperandSize(64), 'rbx')
-EBX = Register(OperandSize(32), 'ebx')
-
-RCX = Register(OperandSize(64), 'rcx')
-ECX = Register(OperandSize(32), 'ecx')
-
-RSP = Register(OperandSize(64), 'rsp')
-
-
-@dataclass
-class x86_64_ASMBuilder():
+class x86_64_ASMBuilderNASM(x86_64_ASMBuilder):
     _globals: list[str] = field(default_factory=list)
     _functions: dict[str, list[str]] = field(default_factory=dict)
 
-    _function: list[str] | None = field(default=None)
+    _current_function: list[str] | None = field(default=None)
 
+    @override
     def function(self, name: str):
         insns = list[str]()
         self._functions[name] = insns
-        self._function = insns
+        self._current_function = insns
 
+    @override
     def label(self, name: str):
-        assert self._function is not None
-        self._function.append(f'{name}:')
+        assert self._current_function is not None
+        self._current_function.append(f'{name}:')
 
+    @override
     def comment(self, text: str):
-        assert self._function is not None
-        self._function.append(f'  ; {text}')
+        assert self._current_function is not None
+        self._current_function.append(f'  ; {text}')
 
+    @override
     def cmp(self, a: str | Register | Constant | MemRef, b: str | Register | Constant | MemRef):
-        assert self._function is not None
+        assert self._current_function is not None
         if isinstance(a, Operand):
             a = a.to_asm()
         if isinstance(b, Operand):
             b = b.to_asm()
-        self._function.append(f'  cmp {a}, {b}')
+        self._current_function.append(f'  cmp {a}, {b}')
 
+    @override
     def set_l(self, v: str):
-        assert self._function is not None
-        self._function.append(f'  setl {v}')
+        assert self._current_function is not None
+        self._current_function.append(f'  setl {v}')
 
+    @override
     def jge(self, v: str):
-        assert self._function is not None
-        self._function.append(f'  jge {v}')
+        assert self._current_function is not None
+        self._current_function.append(f'  jge {v}')
 
+    @override
     def jmp(self, v: str):
-        assert self._function is not None
-        self._function.append(f'  jmp {v}')
+        assert self._current_function is not None
+        self._current_function.append(f'  jmp {v}')
 
+    @override
     def add(self, a: str | Register | Constant | MemRef, b: str | Register | Constant | MemRef):
-        assert self._function is not None
+        assert self._current_function is not None
         if isinstance(a, Operand):
             a = a.to_asm()
         if isinstance(b, Operand):
             b = b.to_asm()
-        self._function.append(f'  add {a}, {b}')
+        self._current_function.append(f'  add {a}, {b}')
 
+    @override
     def sub(self, a: str | Register | Constant | MemRef, b: str | Register | Constant | MemRef):
-        assert self._function is not None
+        assert self._current_function is not None
         if isinstance(a, Operand):
             a = a.to_asm()
         if isinstance(b, Operand):
             b = b.to_asm()
-        self._function.append(f'  sub {a}, {b}')
+        self._current_function.append(f'  sub {a}, {b}')
 
+    @override
     def shl(self, v: Register | Constant | MemRef, shift: int):
-        assert self._function is not None
+        assert self._current_function is not None
         v_str = v.to_asm()
-        self._function.append(f'  shl {v_str}, {shift}')
+        self._current_function.append(f'  shl {v_str}, {shift}')
 
+    @override
     def mov(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef):
-        assert self._function is not None
+        assert self._current_function is not None
         a_str = a.to_asm()
         b_str = b.to_asm()
-        self._function.append(f'  mov {a_str}, {b_str}')
+        self._current_function.append(f'  mov {a_str}, {b_str}')
 
+    @override
     def ret(self):
-        assert self._function is not None
-        self._function.append('  ret')
+        assert self._current_function is not None
+        self._current_function.append('  ret')
 
+    @override
     def syscall(self):
-        assert self._function is not None
-        self._function.append('  syscall')
+        assert self._current_function is not None
+        self._current_function.append('  syscall')
 
+    @override
     def build(self):
         result = list[str]()
         result.append('section .text')
