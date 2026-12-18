@@ -52,8 +52,23 @@ def ast_function_to_hir(a: st.AST, function: st.Function):
         return e
 
     def parse_expression(s: st.Expression, dst_var: hir.Variable | None = None) -> hir.Expression:
-        if isinstance(s, st.Literal):
+        if isinstance(s, st.NumericLiteral):
             return hir.Literal(value=s.value)
+        elif isinstance(s, st.CStringLiteral):
+            array_expression = hir.Array(tp=ctypes.c_uint8*len(s.value))
+            if dst_var:
+                var = dst_var
+                base_block.instructions.append(hir.Assignment(dst=var, value=array_expression))
+            else:
+                var = var_or_temp(array_expression)
+
+            for i, char in enumerate(s.value):
+                base_block.instructions.append(hir.ArrayAssignment(
+                    variable=var,
+                    index=hir.Literal(ctypes.c_int32(i)),
+                    value=hir.Literal(ctypes.c_int8(char))
+                ))
+            return var
         elif isinstance(s, st.VariableReference):
             try:
                 return variables[s.name]
@@ -95,11 +110,11 @@ def ast_function_to_hir(a: st.AST, function: st.Function):
             else:
                 var = var_or_temp(array_expression)
 
-            for i, e in enumerate(s.elements):
+            for i, char in enumerate(s.elements):
                 base_block.instructions.append(hir.ArrayAssignment(
                     variable=var,
                     index=hir.Literal(ctypes.c_int32(i)),
-                    value=parse_expression(e)
+                    value=parse_expression(char)
                 ))
             return var
         elif isinstance(s, st.ArrayAccess):

@@ -4,8 +4,12 @@ import ctypes
 
 
 def interpret_expression(ast: st.AST, expression: st.Expression, scopes: list[dict[str, Any]]) -> Any:
-    if isinstance(expression, st.Literal):
+    if isinstance(expression, st.NumericLiteral):
         return type(expression.value)(expression.value.value)
+    elif isinstance(expression, st.CStringLiteral):
+        result = (ctypes.c_uint8 * len(expression.value))()
+        result.value = expression.value
+        return result
     elif isinstance(expression, st.VariableReference):
         for scope in reversed(scopes):
             if expression.name in scope:

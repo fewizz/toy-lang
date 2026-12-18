@@ -18,8 +18,13 @@ class BinaryOp(Expression):
 
 
 @dataclass(unsafe_hash=True)
-class Literal(Expression):
+class NumericLiteral(Expression):
     value: ctypes._SimpleCData
+
+
+@dataclass(unsafe_hash=True)
+class CStringLiteral(Expression):
+    value: bytes
 
 
 @dataclass(unsafe_hash=True)

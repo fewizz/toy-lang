@@ -1,0 +1,4 @@
+i32s main() {
+    i8u[3] str = "Hi"c;
+    return (i32s) str[0];
+}

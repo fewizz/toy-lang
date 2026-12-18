@@ -117,6 +117,19 @@ def try_parse_expression(cursor: SrcCursor) -> st.Expression:
         cursor.pop(')')
         return expression
 
+    if cursor.try_pop('"'):
+        start = cursor._pos
+        prev_char = None
+        while True:
+            cur_char = cursor._src[cursor._pos]
+            cursor._pos += 1
+            if cur_char == '"' and prev_char != '\\':
+                break
+            prev_char = cur_char
+        str_bytes = bytes(cursor._src[start:cursor._pos].encode('utf-8')) + b'\0'
+        cursor.pop('c')
+        return st.CStringLiteral(str_bytes)
+
     minus_sign = cursor.try_pop('-')
 
     dereference = bool(cursor.try_pop('*'))
@@ -149,7 +162,7 @@ def try_parse_expression(cursor: SrcCursor) -> st.Expression:
         else:
             type = ctypes.c_int32
 
-        expression = st.Literal(type(value))
+        expression = st.NumericLiteral(type(value))
     elif cursor.try_pop('['):
         elements = list[st.Expression]()
 
