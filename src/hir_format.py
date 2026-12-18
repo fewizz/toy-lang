@@ -16,7 +16,7 @@ def format_expression(expression: hir.Expression) -> str:
         right = format_expression(expression.right_operand)
         return f'{left} {expression.op} {right}'
     elif isinstance(expression, hir.Array):
-        return f'{expression.type.__name__}[{expression.size}]'
+        return f'{expression.element_type.__name__}[{expression.length}]'
     elif isinstance(expression, hir.ArrayAccess):
         return f'{expression.varialbe.name}[{format_expression(expression.index)}]'
     else:

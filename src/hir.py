@@ -34,8 +34,19 @@ class Variable(Expression):
 
 @dataclass
 class Array(Expression):
-    type: type[ctypes._SimpleCData]
-    size: int
+    type: type[ctypes.Array]
+
+    @property
+    def length(self) -> int:
+        len = self.type._length_
+        assert isinstance(len, int)
+        return len
+
+    @property
+    def element_type(self) -> 'type[ctypes._SimpleCData]':
+        tp = self.type._type_
+        assert issubclass(tp, ctypes._SimpleCData)  # type: ignore
+        return tp
 
 
 @dataclass

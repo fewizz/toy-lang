@@ -65,7 +65,7 @@ def interpret_function(function: hir.Function, args: list[Any], functions: list[
         elif isinstance(expression, hir.Literal):
             return type(expression.value)(expression.value.value)
         elif isinstance(expression, hir.Array):
-            return (expression.type * expression.size)()
+            return expression.type()
         elif isinstance(expression, hir.ArrayAccess):
             array = interpret_expression(expression.varialbe)
             assert isinstance(array, ctypes.Array)

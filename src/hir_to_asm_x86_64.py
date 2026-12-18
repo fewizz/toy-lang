@@ -119,8 +119,7 @@ def hir_to_asm(functions: list[hir.Function], asm: asm_x86_64.x86_64_ASMBuilder)
                 size = alloc_info.element_size_bytes * 8
                 return MemRef(RSP, -alloc_info.rsp_offset, OperandSize(size))
             elif isinstance(e, hir.Array):
-                element_size_bytes = ctypes.sizeof(e.type)
-                data_offset = stack_alloc(element_size_bytes, e.size).rsp_offset
+                data_offset = stack_alloc(ctypes.sizeof(e.element_type), e.length).rsp_offset
                 ptr_offset = stack_alloc(8).rsp_offset
                 asm.mov(RAX, RSP)
                 asm.sub(RAX, Constant(data_offset, OperandSize(64)))
@@ -138,7 +137,7 @@ def hir_to_asm(functions: list[hir.Function], asm: asm_x86_64.x86_64_ASMBuilder)
                 elif element_size_bits == 32:
                     shift = 2
                 else:
-                    raise NotImplementedError()
+                    raise NotImplementedError(element_size_bits)
 
                 if index_opnd.size_bits() == 64:
                     asm.mov(RBX, index_opnd)
@@ -171,7 +170,7 @@ def hir_to_asm(functions: list[hir.Function], asm: asm_x86_64.x86_64_ASMBuilder)
                     src_opnd = literal_or_var(insn.value)
 
                     if isinstance(insn.value, hir.Array):
-                        elements_size_bytes[insn.dst.name] = ctypes.sizeof(insn.value.type)
+                        elements_size_bytes[insn.dst.name] = ctypes.sizeof(insn.value.element_type)
                     if isinstance(insn.value, hir.UnaryOperator) and insn.value.op == '&':
                         assert isinstance(insn.value.operand, hir.Variable)
                         elements_size_bytes[insn.dst.name] = 4  # TODO

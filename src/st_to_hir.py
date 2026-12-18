@@ -81,7 +81,7 @@ def ast_function_to_hir(a: st.AST, function: st.Function):
                 arguments=args
             )
         elif isinstance(s, st.Array):
-            array_expression = hir.Array(type=ctypes.c_int32, size=len(s.elements))
+            array_expression = hir.Array(type=ctypes.c_int32*len(s.elements))
             if dst_var:
                 var = dst_var
                 base_block.instructions.append(hir.Assignment(dst=var, value=array_expression))
