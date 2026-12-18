@@ -2,7 +2,7 @@ import hir
 import ctypes
 import asm_x86_64_nasm
 import hir_format
-from asm_x86_64_nasm import RAX, EAX, RBX, EBX, RSP, RCX, MemRef, OperandSize, Operand, Constant, Register
+from asm_x86_64_nasm import RAX, EAX, RBX, EBX, RSP, MemRef, OperandSize, Operand, Constant, Register
 from dataclasses import dataclass
 
 
@@ -243,7 +243,6 @@ def hir_to_asm(functions: list[hir.Function]) -> str:
                         raise NotImplementedError(element_size_bits)
 
                     asm.mov(RAX, ptr_opnd)
-                    # asm.mov(RCX, MemRef(RAX, 0, OperandSize(64)))
                     asm.mov(bx, value_opnd)
                     asm.mov(MemRef(RAX, 0, OperandSize(element_size_bits)), bx)
 
