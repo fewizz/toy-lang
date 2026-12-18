@@ -1,14 +1,60 @@
-from typing import Any
 import st
 import ctypes
+from typing import Any
+from dataclasses import dataclass
 
 
-def interpret_expression(ast: st.AST, expression: st.Expression, scopes: list[dict[str, Any]]) -> Any:
+@dataclass
+class Context():
+    ast: st.AST
+    external_functions: dict[str, ctypes._NamedFuncPointer]
+
+
+def interpret_ast(ast: st.AST):
+    libc = ctypes.CDLL('libc.so.6')
+
+    def load_extern_function(f: st.ExternalFunction) -> ctypes._NamedFuncPointer:
+        ef = getattr(libc, f.name)
+        ef.argtypes = [p.type for p in f.parameters]
+        return ef
+
+    external_functions = {
+        f.name: load_extern_function(f)
+        for f in ast.functions if isinstance(f, st.ExternalFunction)
+    }
+
+    ctx = Context(ast, external_functions)
+
+    return interpret_function(ctx, 'main', [])
+
+
+def interpret_function(
+    ctx: Context,
+    function_name: str,
+    args: list[Any] | None = None
+) -> Any | None:
+    func = next((f for f in ctx.ast.functions if f.name == function_name), None)
+    if func is None:
+        raise RuntimeError(f'Couldn\'t find function "{function_name}"')
+    if isinstance(func, st.ExternalFunction):
+        raise RuntimeError(f'Can\'t interpret external function "{function_name}"')
+
+    variables: dict[str, Any] = {
+        k: v for k, v in
+        zip([p.name for p in func.parameters], args)
+    } if args else dict[str, Any]()
+
+    try:
+        interpret_statements(ctx, func.body, [variables])
+    except ReturnValue as e:
+        return e.args[0].value
+
+
+def interpret_expression(ctx: Context, expression: st.Expression, scopes: list[dict[str, Any]]) -> Any:
     if isinstance(expression, st.NumericLiteral):
         return type(expression.value)(expression.value.value)
     elif isinstance(expression, st.CStringLiteral):
-        result = (ctypes.c_uint8 * len(expression.value))()
-        result.value = expression.value
+        result = (ctypes.c_uint8 * len(expression.value))(*[b for b in expression.value])
         return result
     elif isinstance(expression, st.VariableReference):
         for scope in reversed(scopes):
@@ -30,8 +76,8 @@ def interpret_expression(ast: st.AST, expression: st.Expression, scopes: list[di
                 return variable.contents
         raise RuntimeError(f'No variable "{expression.variable_name}" is defined')
     elif isinstance(expression, st.BinaryOp):
-        left = interpret_expression(ast, expression.left, scopes)
-        right = interpret_expression(ast, expression.right, scopes)
+        left = interpret_expression(ctx, expression.left, scopes)
+        right = interpret_expression(ctx, expression.right, scopes)
         assert isinstance(left, ctypes.c_int32), type(left)
         assert isinstance(right, ctypes.c_int32), type(right)
         if expression.op == '+':
@@ -57,29 +103,29 @@ def interpret_expression(ast: st.AST, expression: st.Expression, scopes: list[di
         elif expression.op == '|':
             return ctypes.c_int32(left.value | right.value)
         raise NotImplementedError()
+    elif isinstance(expression, st.Cast):
+        value = interpret_expression(ctx, expression.expression, scopes)
+        return expression.dst_type(value)
     elif isinstance(expression, st.FunctionCall):
-        if expression.name == 'print':
-            print(*[interpret_expression(ast, a, scopes) for a in expression.arguments])
-            return
-        else:
-            return interpret_function(
-                ast=ast,
-                function_name=expression.name,
-                args=[interpret_expression(ast, a, scopes) for a in expression.arguments]
-            )
+        external_function = ctx.external_functions.get(expression.name)
+        args = [interpret_expression(ctx, a, scopes) for a in expression.arguments]
+
+        if external_function:
+            return external_function(*args)
+
+        return interpret_function(ctx=ctx, function_name=expression.name, args=args)
     elif isinstance(expression, st.Array):
-        elements = [interpret_expression(ast, e, scopes) for e in expression.elements]
-        result = (ctypes.c_int32 * len(elements))()
-        result.value = elements
+        elements = [interpret_expression(ctx, e, scopes) for e in expression.elements]
+        result = (ctypes.c_int32 * len(elements))(*elements)
         return result
     elif isinstance(expression, st.ArrayAccess):
-        array = interpret_expression(ast, expression.variable, scopes)
-        index = interpret_expression(ast, expression.index, scopes)
+        array = interpret_expression(ctx, expression.variable, scopes)
+        index = interpret_expression(ctx, expression.index, scopes)
 
         assert isinstance(array, ctypes.Array)
         assert isinstance(index, ctypes.c_int32)
 
-        return array.value[index.value]
+        return array._type_(array[index.value])
     else:
         raise NotImplementedError(type(expression))
 
@@ -96,21 +142,23 @@ class LoopBreak(Exception):
     ...
 
 
-def interpret_statements(ast: st.AST, statements: list[st.Statement], scopes: list[dict[str, Any]]):
+def interpret_statements(ctx: Context, statements: list[st.Statement], scopes: list[dict[str, Any]]):
     scopes.append(dict[str, Any]())
 
     for s in statements:
         if isinstance(s, st.VariableDeclaration):
             if s.name in scopes[-1]:
                 raise RuntimeError(f'Variable "{s.name}" is already defined')
-            scopes[-1][s.name] = interpret_expression(ast, s.value_expression, scopes)
+            value = interpret_expression(ctx, s.value_expression, scopes)
+            assert type(value) is s.type, (type(value), s.type)
+            scopes[-1][s.name] = value
         elif isinstance(s, st.Scope):
-            interpret_statements(ast, s.body, scopes)
+            interpret_statements(ctx, s.body, scopes)
         elif isinstance(s, st.Conditional):
-            if interpret_expression(ast, s.expression, scopes):
-                interpret_statements(ast, s.true_body, scopes)
+            if interpret_expression(ctx, s.expression, scopes):
+                interpret_statements(ctx, s.true_body, scopes)
             else:
-                interpret_statements(ast, s.false_body, scopes)
+                interpret_statements(ctx, s.false_body, scopes)
         elif isinstance(s, st.VariableAssignment):
             for scope in reversed(scopes):
                 if s.variable_name in scope:
@@ -118,7 +166,8 @@ def interpret_statements(ast: st.AST, statements: list[st.Statement], scopes: li
             else:
                 raise RuntimeError(f'Variable "{s.variable_name}" is not defined')
 
-            value = interpret_expression(ast, s.value_expression, scopes)
+            value = interpret_expression(ctx, s.value_expression, scopes)
+            assert type(scope[s.variable_name]) is type(value)
             scope[s.variable_name] = value
         elif isinstance(s, st.ArrayAssignment):
             for vars in reversed(scopes):
@@ -128,10 +177,10 @@ def interpret_statements(ast: st.AST, statements: list[st.Statement], scopes: li
             else:
                 raise RuntimeError(f'No variable "{s.variable_name}" is defined')
 
-            index = interpret_expression(ast, s.index, scopes)
+            index = interpret_expression(ctx, s.index, scopes)
             assert isinstance(index, ctypes.c_int32)
             assert isinstance(array, ctypes.Array)
-            array.value[index.value] = interpret_expression(ast, s.value_expression, scopes)
+            array[index.value] = interpret_expression(ctx, s.value_expression, scopes)
         elif isinstance(s, st.PointerAssignment):
             for scope in reversed(scopes):
                 if s.variable_name in scope:
@@ -139,27 +188,27 @@ def interpret_statements(ast: st.AST, statements: list[st.Statement], scopes: li
             else:
                 raise RuntimeError(f'No variable "{s.variable_name}" is defined')
 
-            value = interpret_expression(ast, s.value_expression, scopes)
+            value = interpret_expression(ctx, s.value_expression, scopes)
             ptr_var = scope[s.variable_name]
             assert isinstance(ptr_var, ctypes._Pointer)
             ptr_var.contents.value = value.value
 
         elif isinstance(s, st.WhileLoop):
-            while interpret_expression(ast, s.expression, scopes):
+            while interpret_expression(ctx, s.expression, scopes):
                 try:
-                    interpret_statements(ast, s.body, scopes)
+                    interpret_statements(ctx, s.body, scopes)
                 except LoopContinue:
                     continue
                 except LoopBreak:
                     break
             else:
                 if s.false_body:
-                    interpret_statements(ast, s.false_body, scopes)
+                    interpret_statements(ctx, s.false_body, scopes)
         elif isinstance(s, st.DoWhileLoop):
             while True:
                 try:
-                    interpret_statements(ast, s.body, scopes)
-                    if not interpret_expression(ast, s.expression, scopes):
+                    interpret_statements(ctx, s.body, scopes)
+                    if not interpret_expression(ctx, s.expression, scopes):
                         break
                 except LoopContinue:
                     continue
@@ -170,33 +219,13 @@ def interpret_statements(ast: st.AST, statements: list[st.Statement], scopes: li
         elif isinstance(s, st.LoopBreak):
             raise LoopBreak()
         elif isinstance(s, st.Expression):
-            interpret_expression(ast, s, scopes)
+            interpret_expression(ctx, s, scopes)
         elif isinstance(s, st.Return):
             if s.expression:
-                raise ReturnValue(interpret_expression(ast, s.expression, scopes))
+                raise ReturnValue(interpret_expression(ctx, s.expression, scopes))
             else:
                 raise ReturnValue()
         else:
             raise NotImplementedError(type(s))
 
     scopes.pop()
-
-
-def interpret_function(
-    ast: st.AST,
-    function_name: str,
-    args: list[Any] | None = None
-) -> Any | None:
-    func = next((f for f in ast.functions if f.name == function_name), None)
-    if func is None:
-        raise RuntimeError(f'Couldn\'t find function "{function_name}"')
-
-    variables: dict[str, Any] = {
-        k: v for k, v in
-        zip([p.name for p in func.parameters], args)
-    } if args else dict[str, Any]()
-
-    try:
-        interpret_statements(ast, func.body, [variables])
-    except ReturnValue as e:
-        return e.args[0].value

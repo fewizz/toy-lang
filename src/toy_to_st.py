@@ -126,7 +126,7 @@ def try_parse_expression(cursor: SrcCursor) -> st.Expression:
             if cur_char == '"' and prev_char != '\\':
                 break
             prev_char = cur_char
-        str_bytes = bytes(cursor._src[start:cursor._pos].encode('utf-8')) + b'\0'
+        str_bytes = bytes(cursor._src[start:cursor._pos-1].encode('utf-8')) + b'\0'
         cursor.pop('c')
         return st.CStringLiteral(str_bytes)
 
@@ -374,7 +374,7 @@ def try_parse_statement(cursor: SrcCursor) -> st.Statement:
             elif isinstance(result, st.ArrayAccess):
                 assert isinstance(result.variable, st.VariableReference)
                 result = st.ArrayAssignment(
-                    variable_name=result.variable.name, index=result.index, value_expression=expression
+                    variable_name=result.variable.name, index=result.index, value_expression=value_expression
                 )
             elif isinstance(result, st.PointerDereference):
                 result = st.PointerAssignment(
@@ -441,7 +441,6 @@ def try_parse_type(cursor: SrcCursor) -> type[ctypes._SimpleCData | ctypes._Poin
         result = result * size
 
     if cursor.try_pop('*'):
-        cursor.try_skip_whitespaces()
         result = ctypes.POINTER(result)
 
     return result
@@ -449,7 +448,21 @@ def try_parse_type(cursor: SrcCursor) -> type[ctypes._SimpleCData | ctypes._Poin
 
 def try_parse_function(cursor: SrcCursor):
     cursor.try_skip_whitespaces()
-    return_type = cursor.parse_identifier()
+
+    external = False
+    if cursor.try_pop('extern'):
+        external = True
+        cursor.skip_whitespaces()
+        cursor.pop('"')
+        language = cursor.parse_identifier()
+        cursor.pop('"')
+        cursor.skip_whitespaces()
+
+    if cursor.try_pop('void'):
+        return_type = None
+    else:
+        return_type = try_parse_type(cursor)
+        assert not issubclass(return_type, ctypes.Array)
     cursor.skip_whitespaces()
     function_name = cursor.parse_identifier()
     cursor.try_skip_whitespaces()
@@ -467,17 +480,33 @@ def try_parse_function(cursor: SrcCursor):
             cursor.pop(',')
             cursor.try_skip_whitespaces()
 
-        type = cursor.parse_identifier()
+        type = try_parse_type(cursor)
+        assert not issubclass(type, ctypes.Array)
         cursor.skip_whitespaces()
 
         name = cursor.parse_identifier()
         cursor.try_skip_whitespaces()
 
-        parameters.append(st.ParameterNameAndType(name=name, type=parse_simple_type(type)))
+        parameters.append(st.ParameterNameAndType(name=name, type=type))
 
-    body = try_parse_statements_body(cursor)
-
-    return st.Function(name=function_name, return_type=parse_simple_type(return_type), parameters=parameters, body=body)
+    if not external:
+        body = try_parse_statements_body(cursor)
+        return st.Function(
+            name=function_name,
+            return_type=return_type,
+            parameters=parameters,
+            body=body
+        )
+    else:
+        cursor.try_skip_whitespaces()
+        cursor.pop(';')
+        return st.ExternalFunction(
+            name=function_name,
+            return_type=return_type,
+            parameters=parameters,
+            body=[],
+            language=language
+        )
 
 
 def parse_ast(src: str):

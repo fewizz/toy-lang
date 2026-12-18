@@ -146,5 +146,10 @@ class Function():
 
 
 @dataclass
+class ExternalFunction(Function):
+    language: str
+
+
+@dataclass
 class AST():
     functions: list[Function]
