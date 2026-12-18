@@ -38,11 +38,12 @@ class SrcCursor():
 
     @property
     def current_line(self):
-        end = self._src.index('\n', self._pos)
-        if end >= 0:
+        try:
+            end = self._src.index('\n', self._pos)
             return self._src[self._pos:end]
-        else:
-            return self._src[self._pos]
+        except ValueError:
+            ...
+        return self._src[self._pos:]
 
     def skip_whitespaces(self):
         if not self.try_skip_whitespaces():
@@ -265,51 +266,10 @@ def try_parse_statement(cursor: SrcCursor) -> st.Statement:
     tmp = cursor.copy()
 
     try:
-
-        # cursor_copy = cursor.copy()
-        # try:
-        #     type = try_parse_type(cursor_copy)
-        # except UnknownTypeException:
-        #     ...
-        # else:
-        #     cursor.try_skip_whitespaces()
-        #     variable_name = cursor.parse_identifier()
-        #     cursor.skip_whitespaces()
-        #     cursor.pop('=')
-        #     expression = try_parse_expression(cursor)
-        #     cursor.try_skip_whitespaces()
-        #     cursor.pop(';')
-        #     return st.Assignment(name=first_id, expression=expression)
+        tmp_before_func = cursor.copy()
 
         first_id = cursor.parse_identifier()
         cursor.try_skip_whitespaces()
-
-        # if cursor.try_pop('='):
-        #     cursor.try_skip_whitespaces()
-
-        #     expression = try_parse_expression(cursor)
-        #     cursor.try_skip_whitespaces()
-        #     cursor.pop(';')
-        #     return st.Assignment(name=first_id, expression=expression)
-
-        # tmp_array = cursor.copy()
-
-        # if cursor.try_pop('['):
-        #     try:
-        #         cursor.try_skip_whitespaces()
-        #         index = try_parse_expression(cursor)
-        #         cursor.try_skip_whitespaces()
-        #         cursor.pop(']')
-        #         cursor.try_skip_whitespaces()
-        #         cursor.pop('=')
-        #     except ParsingException:
-        #         cursor._pos = tmp_array._pos
-        #     else:
-        #         cursor.try_skip_whitespaces()
-        #         expression = try_parse_expression(cursor)
-        #         cursor.try_skip_whitespaces()
-        #         cursor.pop(';')
-        #         return st.ArrayAssignment(name=first_id, index=index, value_expression=expression)
 
         if cursor.try_pop('('):
             args = list[st.Expression]()
@@ -333,18 +293,14 @@ def try_parse_statement(cursor: SrcCursor) -> st.Statement:
             cursor.pop(';')
             return st.FunctionCall(name=first_id, arguments=tuple(args))
 
-        type_str = first_id
+        cursor._pos = tmp_before_func._pos
 
-        if cursor.try_pop('*'):  # указатель
-            type_str += '*'
-            cursor.try_skip_whitespaces()
+        try:
+            type = try_parse_type(cursor)
+        except UnknownTypeException as e:
+            raise ParsingException(e)
 
-        if cursor.try_pop('['):
-            size = cursor.pop_digits_str()
-            type_str += f'[{size}]'
-            cursor.pop(']')
-            cursor.skip_whitespaces()
-
+        cursor.try_skip_whitespaces()
         name = cursor.parse_identifier()
         cursor.try_skip_whitespaces()
         cursor.pop('=')
@@ -354,7 +310,7 @@ def try_parse_statement(cursor: SrcCursor) -> st.Statement:
         cursor.try_skip_whitespaces()
         cursor.pop(';')
 
-        return st.VariableDeclaration(type=parse_type(first_id), name=name, value_expression=expression)
+        return st.VariableDeclaration(type=type, name=name, value_expression=expression)
 
     except ParsingException:
         cursor._pos = tmp._pos
@@ -415,6 +371,7 @@ def try_parse_type(cursor: SrcCursor) -> type[ctypes._SimpleCData | ctypes._Poin
         cursor.try_skip_whitespaces()
         size = int(cursor.pop_digits_str())
         cursor.try_skip_whitespaces()
+        cursor.pop(']')
         result = result * size
 
     if cursor.try_pop('*'):
@@ -422,23 +379,6 @@ def try_parse_type(cursor: SrcCursor) -> type[ctypes._SimpleCData | ctypes._Poin
         result = ctypes.POINTER(result)
 
     return result
-
-
-def parse_type(type: str) -> type[ctypes._SimpleCData | ctypes._Pointer | ctypes.Array]:
-    size = None
-    element_type_str = type
-
-    if type.endswith(']'):
-        start_idx = type.index('[')
-        size_str = type[start_idx+1:-1]
-        size = int(size_str)
-        element_type_str = type[:start_idx]
-    elif type.endswith('*'):
-        element_type_str = type[:-1]
-
-    element_type = parse_simple_type(element_type_str)
-
-    return element_type * size if size is not None else element_type
 
 
 def try_parse_function(cursor: SrcCursor):
