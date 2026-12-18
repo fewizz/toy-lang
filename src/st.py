@@ -10,46 +10,46 @@ class Expression(Statement):
     ...
 
 
-@dataclass(unsafe_hash=True)
+@dataclass
 class BinaryOp(Expression):
     left: Expression
     right: Expression
     op: str
 
 
-@dataclass(unsafe_hash=True)
+@dataclass
 class NumericLiteral(Expression):
     value: ctypes._SimpleCData
 
 
-@dataclass(unsafe_hash=True)
+@dataclass
 class CStringLiteral(Expression):
     value: bytes
 
 
-@dataclass(unsafe_hash=True)
+@dataclass
 class VariableReference(Expression):
     name: str
 
 
-@dataclass(unsafe_hash=True)
+@dataclass
 class FunctionCall(Expression):
     name: str
     arguments: tuple[Expression, ...]
 
 
-@dataclass(unsafe_hash=True)
+@dataclass
 class Array(Expression):
     elements: tuple[Expression, ...]
 
 
-@dataclass(unsafe_hash=True)
+@dataclass
 class ArrayAccess(Expression):
     variable: Expression
     index: Expression
 
 
-@dataclass(unsafe_hash=True)
+@dataclass
 class Cast(Expression):
     expression: Expression
     dst_type: type[ctypes._SimpleCData | ctypes._Pointer | ctypes.Array]
