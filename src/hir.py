@@ -119,7 +119,7 @@ class Instruction(ABC):
 
 
 @dataclass
-class FunctionCall(Instruction, Expression):
+class ProcedureCall(Instruction):
     name: str
     arguments: list[Literal | Variable]
 
@@ -135,6 +135,11 @@ class FunctionCall(Instruction, Expression):
                 self.arguments[i] = b
             else:
                 arg.replace_variable_ref(a, b)
+
+
+@dataclass
+class FunctionCall(ProcedureCall, Expression):
+    ...
 
 
 @dataclass
@@ -338,6 +343,7 @@ class ParameterNameAndType():
 class Function:
     name: str
     parameters: list[ParameterNameAndType]
+    return_type: type[ctypes._SimpleCData | ctypes._Pointer] | None
     base_blocks: list[BaseBlock]
 
     def last_variable_defs(self):

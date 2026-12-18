@@ -20,12 +20,12 @@ def ast_to_hir(a: st.AST):
     result = list[hir.Function]()
 
     for f in a.functions:
-        result.append(ast_function_to_hir(f))
+        result.append(ast_function_to_hir(a, f))
 
     return result
 
 
-def ast_function_to_hir(function: st.Function):
+def ast_function_to_hir(a: st.AST, function: st.Function):
     base_blocks = list[hir.BaseBlock]()
 
     variables = {p.name: hir.Variable(p.name) for p in function.parameters}
@@ -73,6 +73,9 @@ def ast_function_to_hir(function: st.Function):
             )
         elif isinstance(s, st.FunctionCall):
             args = [var_or_literal(parse_expression(a)) for a in s.arguments]
+            function = next(f for f in a.functions if f.name == s.name)
+            if function.return_type is None:
+                raise RuntimeError(f'Function \"{function.name}\" doesn\'t return value')
             return hir.FunctionCall(
                 name=s.name,
                 arguments=args
@@ -142,6 +145,12 @@ def ast_function_to_hir(function: st.Function):
             ))
         elif isinstance(s, st.FunctionCall):
             args = [var_or_literal(parse_expression(a)) for a in s.arguments]
+            function = next(f for f in a.functions if f.name == s.name)
+            if function.return_type is None:
+                base_block.instructions.append(hir.ProcedureCall(
+                    name=s.name,
+                    arguments=args
+                ))
             base_block.instructions.append(hir.FunctionCall(
                 name=s.name,
                 arguments=args
@@ -262,4 +271,9 @@ def ast_function_to_hir(function: st.Function):
 
     params = [hir.ParameterNameAndType(name=p.name, type=p.type) for p in function.parameters]
 
-    return hir.Function(name=function.name, parameters=params, base_blocks=base_blocks)
+    return hir.Function(
+        name=function.name,
+        parameters=params,
+        return_type=function.return_type,
+        base_blocks=base_blocks
+    )

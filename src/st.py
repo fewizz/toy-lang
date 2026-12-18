@@ -129,7 +129,7 @@ class ParameterNameAndType():
 @dataclass
 class Function():
     name: str
-    return_type: type[ctypes._SimpleCData | ctypes._Pointer]
+    return_type: type[ctypes._SimpleCData | ctypes._Pointer] | None
     parameters: list[ParameterNameAndType]
     body: list[Statement]
 
