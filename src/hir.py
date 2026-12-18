@@ -7,6 +7,10 @@ from typing import Generator, override
 class Expression:
 
     @abstractmethod
+    def result_type(self) -> type[ctypes._SimpleCData | ctypes._Pointer | ctypes.Array]:
+        ...
+
+    @abstractmethod
     def variable_refs(self) -> Generator['Variable', None, None]:
         ...
 
@@ -18,6 +22,11 @@ class Expression:
 @dataclass
 class Variable(Expression):
     name: str
+    tp: type[ctypes._SimpleCData | ctypes._Pointer | ctypes.Array]
+
+    @override
+    def result_type(self):
+        return self.tp
 
     def __str__(self) -> str:
         return self.name
@@ -34,17 +43,21 @@ class Variable(Expression):
 
 @dataclass
 class Array(Expression):
-    type: type[ctypes.Array]
+    tp: type[ctypes.Array]
+
+    @override
+    def result_type(self):
+        return self.tp
 
     @property
     def length(self) -> int:
-        len = self.type._length_
+        len = self.tp._length_
         assert isinstance(len, int)
         return len
 
     @property
     def element_type(self) -> 'type[ctypes._SimpleCData]':
-        tp = self.type._type_
+        tp = self.tp._type_
         assert issubclass(tp, ctypes._SimpleCData)  # type: ignore
         return tp
 
@@ -53,6 +66,12 @@ class Array(Expression):
 class ArrayAccess(Expression):
     varialbe: 'Variable'
     index: 'Literal | Variable'
+
+    @override
+    def result_type(self) -> type[ctypes._SimpleCData | ctypes._Pointer | ctypes.Array]:
+        tp = self.varialbe.result_type()
+        assert issubclass(tp, ctypes.Array)
+        return tp._type_  # type: ignore
 
     @override
     def variable_refs(self) -> Generator['Variable', None, None]:
@@ -73,6 +92,10 @@ class Literal(Expression):
         return str(self.value)
 
     @override
+    def result_type(self):
+        return type(self.value)
+
+    @override
     def variable_refs(self) -> Generator['Variable', None, None]:
         yield from []
 
@@ -85,6 +108,16 @@ class Literal(Expression):
 class UnaryOperator(Expression):
     op: str
     operand: Literal | Variable
+
+    @override
+    def result_type(self):
+        tp = self.operand.result_type()
+        if self.op == '*':
+            assert issubclass(tp, ctypes._Pointer), tp
+            return tp._type_  # type: ignore
+        if self.op == '&':
+            return ctypes.POINTER(tp)
+        return tp
 
     @override
     def variable_refs(self) -> Generator[Variable, None, None]:
@@ -102,6 +135,10 @@ class BinaryOperator(Expression):
     left_operand: Literal | Variable
     op: str
     right_operand: Literal | Variable
+
+    @override
+    def result_type(self):
+        return self.left_operand.result_type()
 
     @override
     def variable_refs(self) -> Generator[Variable, None, None]:
@@ -150,7 +187,11 @@ class ProcedureCall(Instruction):
 
 @dataclass
 class FunctionCall(ProcedureCall, Expression):
-    ...
+    return_tp: type[ctypes._SimpleCData | ctypes._Pointer | ctypes.Array]
+
+    @override
+    def result_type(self):
+        return self.return_tp
 
 
 @dataclass

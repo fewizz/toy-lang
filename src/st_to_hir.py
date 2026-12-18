@@ -28,7 +28,7 @@ def ast_to_hir(a: st.AST):
 def ast_function_to_hir(a: st.AST, function: st.Function):
     base_blocks = list[hir.BaseBlock]()
 
-    variables = {p.name: hir.Variable(p.name) for p in function.parameters}
+    variables = {p.name: hir.Variable(p.name, p.type) for p in function.parameters}
     variables_idx = 0
 
     base_block = hir.BaseBlock(instructions=[], jump=_JumpNotSet())
@@ -40,7 +40,7 @@ def ast_function_to_hir(a: st.AST, function: st.Function):
 
         nonlocal variables_idx
         name = f'%{variables_idx}'
-        variable = hir.Variable(name=name)
+        variable = hir.Variable(name=name, tp=e.result_type())
         variables[name] = variable
         variables_idx += 1
         base_block.instructions.append(hir.Assignment(variable, e))
@@ -78,10 +78,11 @@ def ast_function_to_hir(a: st.AST, function: st.Function):
                 raise RuntimeError(f'Function \"{function.name}\" doesn\'t return value')
             return hir.FunctionCall(
                 name=s.name,
-                arguments=args
+                arguments=args,
+                return_tp=function.return_type
             )
         elif isinstance(s, st.Array):
-            array_expression = hir.Array(type=ctypes.c_int32*len(s.elements))
+            array_expression = hir.Array(tp=ctypes.c_int32*len(s.elements))
             if dst_var:
                 var = dst_var
                 base_block.instructions.append(hir.Assignment(dst=var, value=array_expression))
@@ -115,7 +116,7 @@ def ast_function_to_hir(a: st.AST, function: st.Function):
             if isinstance(s, st.VariableDeclaration):
                 if s.name in variables:
                     raise RuntimeError(f'variable "{s.name}" is already declared')
-                variable = hir.Variable(name=s.name)
+                variable = hir.Variable(name=s.name, tp=s.type)
                 variables[s.name] = variable
             else:
                 variable = variables[s.variable_name]
@@ -151,10 +152,12 @@ def ast_function_to_hir(a: st.AST, function: st.Function):
                     name=s.name,
                     arguments=args
                 ))
-            base_block.instructions.append(hir.FunctionCall(
-                name=s.name,
-                arguments=args
-            ))
+            else:
+                base_block.instructions.append(hir.FunctionCall(
+                    name=s.name,
+                    arguments=args,
+                    return_tp=function.return_type
+                ))
         elif isinstance(s, st.Return):
             if s.expression:
                 expression = parse_expression(s.expression)

@@ -21,7 +21,6 @@ def hir_to_asm(functions: list[hir.Function], asm: asm_x86_64.x86_64_ASMBuilder)
         stack_allocs = list[StackAllocInfo]()
 
         alloc_info_by_var = dict[str, StackAllocInfo]()
-        elements_size_bytes = dict[str, int]()
 
         def stack_alloc(element_size_bytes: int, element_count: int = 1):
             offset = 0
@@ -53,7 +52,8 @@ def hir_to_asm(functions: list[hir.Function], asm: asm_x86_64.x86_64_ASMBuilder)
                 elif e.op == '*':
                     dst_offset = stack_alloc(var.size_bits()//8).rsp_offset
                     assert isinstance(e.operand, hir.Variable)
-                    element_size_bits = elements_size_bytes[e.operand.name] * 8
+                    element_type = e.result_type()
+                    element_size_bits = ctypes.sizeof(element_type) * 8
                     assert isinstance(var, MemRef)
                     if element_size_bits == 64:
                         ax = RAX
@@ -130,7 +130,8 @@ def hir_to_asm(functions: list[hir.Function], asm: asm_x86_64.x86_64_ASMBuilder)
                 index_opnd = literal_or_var(e.index)
                 dst_offset = stack_alloc(8).rsp_offset
 
-                element_size_bits = elements_size_bytes[e.varialbe.name] * 8
+                element_type = e.result_type()
+                element_size_bits = ctypes.sizeof(element_type) * 8
 
                 if element_size_bits == 64:
                     shift = 3
@@ -169,12 +170,6 @@ def hir_to_asm(functions: list[hir.Function], asm: asm_x86_64.x86_64_ASMBuilder)
                 if isinstance(insn, hir.Assignment):
                     src_opnd = literal_or_var(insn.value)
 
-                    if isinstance(insn.value, hir.Array):
-                        elements_size_bytes[insn.dst.name] = ctypes.sizeof(insn.value.element_type)
-                    if isinstance(insn.value, hir.UnaryOperator) and insn.value.op == '&':
-                        assert isinstance(insn.value.operand, hir.Variable)
-                        elements_size_bytes[insn.dst.name] = 4  # TODO
-
                     alloc_info = alloc_info_by_var.get(insn.dst.name)
                     if alloc_info is None:
                         size = src_opnd.size.value // 8
@@ -208,7 +203,8 @@ def hir_to_asm(functions: list[hir.Function], asm: asm_x86_64.x86_64_ASMBuilder)
                     index_opnd = literal_or_var(insn.index)
                     value_opnd = literal_or_var(insn.value)
 
-                    element_size_bits = elements_size_bytes[insn.variable.name] * 8
+                    element_type = insn.value.result_type()
+                    element_size_bits = ctypes.sizeof(element_type) * 8
 
                     if isinstance(index_opnd, Constant):
                         asm.mov(RAX, array_opnd)
@@ -232,7 +228,8 @@ def hir_to_asm(functions: list[hir.Function], asm: asm_x86_64.x86_64_ASMBuilder)
                     ptr_opnd = literal_or_var(insn.variable)
                     value_opnd = literal_or_var(insn.value)
 
-                    element_size_bits = elements_size_bytes[insn.variable.name] * 8
+                    element_type = insn.value.result_type()
+                    element_size_bits = ctypes.sizeof(element_type) * 8
                     if element_size_bits == 64:
                         bx = RBX
                     elif element_size_bits == 32:

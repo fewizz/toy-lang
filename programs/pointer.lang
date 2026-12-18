@@ -1,6 +1,6 @@
-int main() {
-    int a = 3;
-    int* element_ptr = &a;
+i32s main() {
+    i32s a = 3;
+    i32s* element_ptr = &a;
     *element_ptr = *element_ptr + 1;
     return a + *element_ptr;
 }
