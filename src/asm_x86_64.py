@@ -105,7 +105,7 @@ class x86_64_ASMBuilder(ABC):
         raise NotImplementedError()
 
     @abstractmethod
-    def cmp(self, a: str | Register | Constant | MemRef, b: str | Register | Constant | MemRef):
+    def cmp(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef):
         raise NotImplementedError()
 
     @abstractmethod
@@ -121,11 +121,11 @@ class x86_64_ASMBuilder(ABC):
         raise NotImplementedError()
 
     @abstractmethod
-    def add(self, a: str | Register | Constant | MemRef, b: str | Register | Constant | MemRef):
+    def add(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef):
         raise NotImplementedError()
 
     @abstractmethod
-    def sub(self, a: str | Register | Constant | MemRef, b: str | Register | Constant | MemRef):
+    def sub(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef):
         raise NotImplementedError()
 
     @abstractmethod

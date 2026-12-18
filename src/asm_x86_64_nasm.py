@@ -1,6 +1,6 @@
 from dataclasses import dataclass, field
 from typing import override
-from asm_x86_64 import x86_64_ASMBuilder, Register, Constant, MemRef, Operand
+from asm_x86_64 import x86_64_ASMBuilder, Register, Constant, MemRef
 
 
 @dataclass
@@ -27,13 +27,11 @@ class x86_64_ASMBuilderNASM(x86_64_ASMBuilder):
         self._current_function.append(f'  ; {text}')
 
     @override
-    def cmp(self, a: str | Register | Constant | MemRef, b: str | Register | Constant | MemRef):
+    def cmp(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef):
         assert self._current_function is not None
-        if isinstance(a, Operand):
-            a = a.to_asm()
-        if isinstance(b, Operand):
-            b = b.to_asm()
-        self._current_function.append(f'  cmp {a}, {b}')
+        a_str = a.to_asm()
+        b_str = b.to_asm()
+        self._current_function.append(f'  cmp {a_str}, {b_str}')
 
     @override
     def set_l(self, v: str):
@@ -51,22 +49,18 @@ class x86_64_ASMBuilderNASM(x86_64_ASMBuilder):
         self._current_function.append(f'  jmp {v}')
 
     @override
-    def add(self, a: str | Register | Constant | MemRef, b: str | Register | Constant | MemRef):
+    def add(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef):
         assert self._current_function is not None
-        if isinstance(a, Operand):
-            a = a.to_asm()
-        if isinstance(b, Operand):
-            b = b.to_asm()
-        self._current_function.append(f'  add {a}, {b}')
+        a_str = a.to_asm()
+        b_str = b.to_asm()
+        self._current_function.append(f'  add {a_str}, {b_str}')
 
     @override
-    def sub(self, a: str | Register | Constant | MemRef, b: str | Register | Constant | MemRef):
+    def sub(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef):
         assert self._current_function is not None
-        if isinstance(a, Operand):
-            a = a.to_asm()
-        if isinstance(b, Operand):
-            b = b.to_asm()
-        self._current_function.append(f'  sub {a}, {b}')
+        a_str = a.to_asm()
+        b_str = b.to_asm()
+        self._current_function.append(f'  sub {a_str}, {b_str}')
 
     @override
     def shl(self, v: Register | Constant | MemRef, shift: int):
