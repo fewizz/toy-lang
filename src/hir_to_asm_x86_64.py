@@ -2,7 +2,7 @@ import hir
 import ctypes
 import asm_x86_64
 import hir_format
-from asm_x86_64 import RAX, EAX, RBX, EBX, RSP, MemRef, OperandSize, Operand, Constant, Register
+from asm_x86_64 import RAX, EAX, RBX, EBX, RSP, get_a, get_b, MemRef, OperandSize, Operand, Constant, Register
 from dataclasses import dataclass
 
 
@@ -109,12 +109,42 @@ def hir_to_asm(functions: list[hir.Function], asm: asm_x86_64.x86_64_ASMBuilder)
                 else:
                     raise NotImplementedError(e.op)
                 return MemRef(RSP, -dst_offset, left.size)
+
+            elif isinstance(e, hir.Cast):
+                src = literal_or_var(e.expression)
+                src_type = e.expression.result_type()
+                dst_type = e.result_type()
+
+                src_bytes = ctypes.sizeof(src_type)
+                dst_bytes = ctypes.sizeof(dst_type)
+
+                a = get_a(src_bytes*8)
+                b = get_b(dst_bytes*8)
+
+                result_offset = stack_alloc(dst_bytes).rsp_offset
+
+                if src_bytes < dst_bytes:
+                    asm.mov(a, src)
+                    asm.movsx(b, a)
+                elif src_bytes > dst_bytes:
+                    b_big = get_b(src_bytes*8)
+                    asm.mov(b_big, Constant(0, b_big.size))
+                    asm.mov(b, a)
+                else:
+                    raise RuntimeError()
+
+                result = MemRef(RSP, -result_offset, OperandSize(dst_bytes*8))
+                asm.mov(result, b)
+                return result
+
             elif isinstance(e, hir.Literal):
                 return Constant(e.value.value, OperandSize(ctypes.sizeof(e.value)*8))
+
             elif isinstance(e, hir.Variable):
                 alloc_info = alloc_info_by_var[e.name]
                 size = alloc_info.element_size_bytes * 8
                 return MemRef(RSP, -alloc_info.rsp_offset, OperandSize(size))
+
             elif isinstance(e, hir.Array):
                 data_offset = stack_alloc(ctypes.sizeof(e.element_type), e.length).rsp_offset
                 ptr_offset = stack_alloc(8).rsp_offset
@@ -122,6 +152,7 @@ def hir_to_asm(functions: list[hir.Function], asm: asm_x86_64.x86_64_ASMBuilder)
                 asm.sub(RAX, Constant(data_offset, OperandSize(64)))
                 asm.mov(MemRef(RSP, -ptr_offset, OperandSize(64)), RAX)
                 return MemRef(RSP, -ptr_offset, OperandSize(64))
+
             elif isinstance(e, hir.ArrayAccess):
                 array_opnd = literal_or_var(e.varialbe)
                 index_opnd = literal_or_var(e.index)
@@ -155,8 +186,9 @@ def hir_to_asm(functions: list[hir.Function], asm: asm_x86_64.x86_64_ASMBuilder)
                 result = MemRef(RSP, -dst_offset, OperandSize(64))
                 asm.mov(result, RAX)
                 return result
+
             else:
-                raise NotImplementedError(type(insn))
+                raise NotImplementedError(type(e))
 
         for bb in f.base_blocks:
             asm.label(label(bb))

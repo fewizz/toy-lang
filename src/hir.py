@@ -105,6 +105,24 @@ class Literal(Expression):
 
 
 @dataclass
+class Cast(Expression):
+    expression: Variable | Literal
+    dst_type: type[ctypes._SimpleCData | ctypes._Pointer | ctypes.Array]
+
+    @override
+    def result_type(self):
+        return self.dst_type
+
+    @override
+    def variable_refs(self) -> Generator[Variable, None, None]:
+        yield from self.expression.variable_refs()
+
+    @override
+    def replace_variable_ref(self, a: 'Variable', b: 'Variable') -> None:
+        self.expression.replace_variable_ref(a, b)
+
+
+@dataclass
 class UnaryOperator(Expression):
     op: str
     operand: Literal | Variable

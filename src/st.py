@@ -44,6 +44,12 @@ class ArrayAccess(Expression):
     index: Expression
 
 
+@dataclass(unsafe_hash=True)
+class Cast(Expression):
+    expression: Expression
+    dst_type: type[ctypes._SimpleCData | ctypes._Pointer | ctypes.Array]
+
+
 @dataclass
 class VariableDeclaration(Statement):
     type: type[ctypes._SimpleCData | ctypes._Pointer | ctypes.Array]

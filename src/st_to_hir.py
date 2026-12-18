@@ -61,6 +61,9 @@ def ast_function_to_hir(a: st.AST, function: st.Function):
                 raise RuntimeError(f'"{s.name}" is not defined')
         elif isinstance(s, st.VariablePointer):
             return hir.UnaryOperator(op='&', operand=variables[s.variable_name])
+        elif isinstance(s, st.Cast):
+            expression_var = var_or_temp(parse_expression(s.expression))
+            return hir.Cast(expression_var, dst_type=s.dst_type)
         elif isinstance(s, st.PointerDereference):
             return hir.UnaryOperator(op='*', operand=variables[s.variable_name])
         elif isinstance(s, st.BinaryOp):
@@ -155,8 +158,8 @@ def ast_function_to_hir(a: st.AST, function: st.Function):
             ))
         elif isinstance(s, st.FunctionCall):
             args = [var_or_literal(parse_expression(a)) for a in s.arguments]
-            function = next(f for f in a.functions if f.name == s.name)
-            if function.return_type is None:
+            f = next(f for f in a.functions if f.name == s.name)
+            if f.return_type is None:
                 base_block.instructions.append(hir.ProcedureCall(
                     name=s.name,
                     arguments=args
@@ -165,11 +168,13 @@ def ast_function_to_hir(a: st.AST, function: st.Function):
                 base_block.instructions.append(hir.FunctionCall(
                     name=s.name,
                     arguments=args,
-                    return_tp=function.return_type
+                    return_tp=f.return_type
                 ))
         elif isinstance(s, st.Return):
             if s.expression:
                 expression = parse_expression(s.expression)
+                expression_type = expression.result_type()
+                assert expression_type is function.return_type, (expression_type, function.return_type)
                 base_block.jump = hir.Return(value=var_or_literal(expression))
             else:
                 base_block.jump = hir.Return()

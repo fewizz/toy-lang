@@ -100,6 +100,23 @@ class SrcCursor():
 def try_parse_expression(cursor: SrcCursor) -> st.Expression:
     cursor.try_skip_whitespaces()
 
+    if cursor.try_pop('('):
+        tmp = cursor.copy()
+        try:
+            dst_type = try_parse_type(cursor)
+        except UnknownTypeException:
+            cursor._pos = tmp._pos
+        else:
+            cursor.try_skip_whitespaces()
+            cursor.pop(')')
+            expression = try_parse_expression(cursor)
+            return st.Cast(expression, dst_type=dst_type)
+
+        expression = try_parse_expression(cursor)
+        cursor.try_skip_whitespaces()
+        cursor.pop(')')
+        return expression
+
     minus_sign = cursor.try_pop('-')
 
     dereference = bool(cursor.try_pop('*'))
@@ -133,10 +150,6 @@ def try_parse_expression(cursor: SrcCursor) -> st.Expression:
             type = ctypes.c_int32
 
         expression = st.Literal(type(value))
-    elif cursor.try_pop('('):
-        expression = try_parse_expression(cursor)
-        cursor.try_skip_whitespaces()
-        cursor.pop(')')
     elif cursor.try_pop('['):
         elements = list[st.Expression]()
 

@@ -58,9 +58,16 @@ class MemRef(Operand):
 
     @override
     def to_asm(self) -> str:
-        size_str = 'DWORD'
-        if self.size == OperandSize(64):
+        if self.size.value == 64:
             size_str = 'QWORD'
+        elif self.size.value == 32:
+            size_str = 'DWORD'
+        elif self.size.value == 16:
+            size_str = 'WORD'
+        elif self.size.value == 8:
+            size_str = 'BYTE'
+        else:
+            raise NotImplementedError(self.size)
 
         offset_str = ''
         if self.offset > 0:
@@ -81,14 +88,42 @@ class MemRef(Operand):
 
 RAX = Register(OperandSize(64), 'rax')
 EAX = Register(OperandSize(32), 'eax')
+AX = Register(OperandSize(16), 'ax')
+AL = Register(OperandSize(8), 'al')
 
 RBX = Register(OperandSize(64), 'rbx')
 EBX = Register(OperandSize(32), 'ebx')
+BX = Register(OperandSize(16), 'bx')
+BL = Register(OperandSize(8), 'bl')
 
 RCX = Register(OperandSize(64), 'rcx')
 ECX = Register(OperandSize(32), 'ecx')
 
 RSP = Register(OperandSize(64), 'rsp')
+
+
+def get_a(bits: int):
+    if bits == 64:
+        return RAX
+    if bits == 32:
+        return EAX
+    if bits == 16:
+        return AX
+    if bits == 8:
+        return AL
+    raise NotImplementedError()
+
+
+def get_b(bits: int):
+    if bits == 64:
+        return RBX
+    if bits == 32:
+        return EBX
+    if bits == 16:
+        return BX
+    if bits == 8:
+        return BL
+    raise NotImplementedError()
 
 
 @dataclass
@@ -136,6 +171,10 @@ class x86_64_ASMBuilder(ABC):
 
     @abstractmethod
     def mov(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef):
+        raise NotImplementedError()
+
+    @abstractmethod
+    def movsx(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef):
         raise NotImplementedError()
 
     @abstractmethod

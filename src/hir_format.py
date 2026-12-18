@@ -4,23 +4,24 @@ import hir
 def format_expression(expression: hir.Expression) -> str:
     if isinstance(expression, hir.Variable):
         return expression.name
-    elif isinstance(expression, hir.Literal):
+    if isinstance(expression, hir.Literal):
         return str(expression.value.value)
     if isinstance(expression, hir.FunctionCall):
         args_str = ', '.join(format_expression(a) for a in expression.arguments)
         return f'{expression.name}({args_str})'
-    elif isinstance(expression, hir.UnaryOperator):
+    if isinstance(expression, hir.Cast):
+        return f'({expression.dst_type.__name__}) {format_expression(expression.expression)}'
+    if isinstance(expression, hir.UnaryOperator):
         return f'{format_expression(expression.operand)}{expression.op}'
-    elif isinstance(expression, hir.BinaryOperator):
+    if isinstance(expression, hir.BinaryOperator):
         left = format_expression(expression.left_operand)
         right = format_expression(expression.right_operand)
         return f'{left} {expression.op} {right}'
-    elif isinstance(expression, hir.Array):
+    if isinstance(expression, hir.Array):
         return f'{expression.element_type.__name__}[{expression.length}]'
-    elif isinstance(expression, hir.ArrayAccess):
+    if isinstance(expression, hir.ArrayAccess):
         return f'{expression.varialbe.name}[{format_expression(expression.index)}]'
-    else:
-        raise NotImplementedError(type(expression))
+    raise NotImplementedError(type(expression))
 
 
 def format_instruction(instruction: hir.Instruction):
