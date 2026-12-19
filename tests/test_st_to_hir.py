@@ -2,6 +2,7 @@ import st
 import hir
 import toy_to_st
 import st_to_hir
+import ctypes
 
 
 def test_hir_while_loop_continue():
@@ -19,8 +20,9 @@ def test_hir_while_loop_continue():
     }
     """))
 
-    hir_functions = st_to_hir.ast_to_hir(st.AST(functions=[function]))
-    bb = hir_functions[0].base_blocks
+    f = st_to_hir.ast_to_hir(st.AST(functions=[function])).functions[0]
+    assert isinstance(f, hir.DefinedFunction)
+    bb = f.base_blocks
 
     op, = bb[0].instructions
     assert isinstance(op, hir.Assignment)
@@ -51,8 +53,9 @@ def test_hir_return_from_while_loop():
     }
     """))
 
-    hir_functions = st_to_hir.ast_to_hir(st.AST(functions=[function]))
-    bb = hir_functions[0].base_blocks
+    f = st_to_hir.ast_to_hir(st.AST(functions=[function])).functions[0]
+    assert isinstance(f, hir.DefinedFunction)
+    bb = f.base_blocks
 
     assert len(bb[0].instructions) == 0
     assert isinstance(bb[0].jump, hir.ConditionalJump)
@@ -76,8 +79,9 @@ def test_hir_while_loop_break():
     }
     """))
 
-    hir_functions = st_to_hir.ast_to_hir(st.AST(functions=[function]))
-    bb = hir_functions[0].base_blocks
+    f = st_to_hir.ast_to_hir(st.AST(functions=[function])).functions[0]
+    assert isinstance(f, hir.DefinedFunction)
+    bb = f.base_blocks
 
     op, = bb[0].instructions
     assert isinstance(op, hir.Assignment)
@@ -114,16 +118,16 @@ def test_hir_if_else_inside_do_while_loop():
     }
     """))
 
-    hir_functions = st_to_hir.ast_to_hir(st.AST(functions=[function]))
-
-    bb = hir_functions[0].base_blocks
+    f = st_to_hir.ast_to_hir(st.AST(functions=[function])).functions[0]
+    assert isinstance(f, hir.DefinedFunction)
+    bb = f.base_blocks
 
     insn, = bb[0].instructions
     assert isinstance(insn, hir.Assignment)
     assert bb[0].jump == hir.UnconditionalJump(bb[1])
 
     insn = bb[1].instructions
-    assert bb[1].jump == hir.ConditionalJump(value=hir.Variable('%0'), true_bb=bb[2], false_bb=bb[3])
+    assert bb[1].jump == hir.ConditionalJump(value=hir.Variable('%0', tp=ctypes.c_int), true_bb=bb[2], false_bb=bb[3])
 
     # true body
     insn, = bb[2].instructions
@@ -143,9 +147,9 @@ def test_st_to_hir_array():
     }
     """))
 
-    hir_functions = st_to_hir.ast_to_hir(st.AST(functions=[function]))
-
-    bb = hir_functions[0].base_blocks
+    f = st_to_hir.ast_to_hir(st.AST(functions=[function])).functions[0]
+    assert isinstance(f, hir.DefinedFunction)
+    bb = f.base_blocks
 
     assert len(bb[0].instructions) == 5
 
@@ -153,7 +157,7 @@ def test_st_to_hir_array():
     assert isinstance(insn, hir.Assignment)
     assert insn.dst.name == 'x'
     assert isinstance(insn.value, hir.Array)
-    assert insn.value.size == 4
+    assert insn.value.length == 4
 
     insn = bb[0].instructions[1]
     assert isinstance(insn, hir.ArrayAssignment)

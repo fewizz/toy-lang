@@ -10,7 +10,7 @@ class Context():
     external_functions: dict[str, ctypes._NamedFuncPointer]
 
 
-def interpret_ast(ast: st.AST):
+def interpret_ast(ast: st.AST, entrypoint: str = 'main'):
     libc = ctypes.CDLL('libc.so.6')
 
     def load_extern_function(f: st.ExternalFunction) -> ctypes._NamedFuncPointer:
@@ -25,7 +25,7 @@ def interpret_ast(ast: st.AST):
 
     ctx = Context(ast, external_functions)
 
-    return interpret_function(ctx, 'main', [])
+    return interpret_function(ctx, entrypoint, [])
 
 
 def interpret_function(
