@@ -99,6 +99,12 @@ BL = Register(OperandSize(8), 'bl')
 RCX = Register(OperandSize(64), 'rcx')
 ECX = Register(OperandSize(32), 'ecx')
 
+RDX = Register(OperandSize(64), 'rdx')
+EDX = Register(OperandSize(32), 'edx')
+
+RDI = Register(OperandSize(64), 'rdi')
+RSI = Register(OperandSize(64), 'rsi')
+
 RSP = Register(OperandSize(64), 'rsp')
 
 
@@ -131,6 +137,10 @@ class x86_64_ASMBuilder(ABC):
 
     @abstractmethod
     def function(self, name: str):
+        raise NotImplementedError()
+
+    @abstractmethod
+    def external_function(self, name: str):
         raise NotImplementedError()
 
     @abstractmethod
@@ -179,6 +189,10 @@ class x86_64_ASMBuilder(ABC):
 
     @abstractmethod
     def ret(self):
+        raise NotImplementedError()
+
+    @abstractmethod
+    def call(self, function_name: str):
         raise NotImplementedError()
 
     @abstractmethod

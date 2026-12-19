@@ -19,7 +19,7 @@ def main():
     parser.add_argument('--asm', action='store_true', help='Show assembly')
     parser.add_argument('-c', '--compile', action='store_true', help='Don\'t link')
 
-    parser.add_argument('-o', '--output')
+    parser.add_argument('-o', '--output', required=True)
 
     parser.add_argument('file')
 
@@ -45,7 +45,7 @@ def main():
     hir = st_to_hir.ast_to_hir(ast)
 
     if args.hir:
-        hir_str = '\n'.join(hir_format.format_function(f) for f in hir)
+        hir_str = '\n'.join(hir_format.format_function(f) for f in hir.functions)
         print_or_write_to_output_file(hir_str)
         return
 

@@ -7,6 +7,7 @@ from asm_x86_64 import x86_64_ASMBuilder, Register, Constant, MemRef
 class x86_64_ASMBuilderNASM(x86_64_ASMBuilder):
     _globals: list[str] = field(default_factory=list)
     _functions: dict[str, list[str]] = field(default_factory=dict)
+    _external_functions: list[str] = field(default_factory=list)
 
     _current_function: list[str] | None = field(default=None)
 
@@ -15,6 +16,10 @@ class x86_64_ASMBuilderNASM(x86_64_ASMBuilder):
         insns = list[str]()
         self._functions[name] = insns
         self._current_function = insns
+
+    @override
+    def external_function(self, name: str):
+        self._external_functions.append(name)
 
     @override
     def label(self, name: str):
@@ -88,6 +93,11 @@ class x86_64_ASMBuilderNASM(x86_64_ASMBuilder):
         self._current_function.append('  ret')
 
     @override
+    def call(self, function_name: str):
+        assert self._current_function is not None
+        self._current_function.append(f'  call {function_name}')
+
+    @override
     def syscall(self):
         assert self._current_function is not None
         self._current_function.append('  syscall')
@@ -103,6 +113,9 @@ class x86_64_ASMBuilderNASM(x86_64_ASMBuilder):
             for insn in insns:
                 result.append(f'  {insn}')
             result.append('')
+
+        for name in self._external_functions:
+            result.insert(0, f'extern {name}')
 
         for name in self._functions:
             result.insert(0, f'global {name}')

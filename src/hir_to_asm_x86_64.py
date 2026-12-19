@@ -2,7 +2,7 @@ import hir
 import ctypes
 import asm_x86_64
 import hir_format
-from asm_x86_64 import RAX, EAX, RBX, EBX, RSP, get_a, get_b, MemRef, OperandSize, Operand, Constant, Register
+from asm_x86_64 import RAX, EAX, RBX, EBX, RDI, RSP, get_a, get_b, MemRef, OperandSize, Operand, Constant, Register
 from dataclasses import dataclass
 
 
@@ -13,12 +13,21 @@ class StackAllocInfo:
     element_count: int
 
 
-def hir_to_asm(functions: list[hir.Function], asm: asm_x86_64.x86_64_ASMBuilder) -> str:
+def hir_to_asm(h: hir.Hir, asm: asm_x86_64.x86_64_ASMBuilder) -> str:
 
-    for f in functions:
+    for f0 in h.functions:
+        if isinstance(f0, hir.ExternalFunction):
+            asm.external_function(f0.name)
+            continue
+
+        f = f0
+
         asm.function(f.name)
 
         stack_allocs = list[StackAllocInfo]()
+
+        def stack_end_offset():
+            return stack_allocs[-1].rsp_offset
 
         alloc_info_by_var = dict[str, StackAllocInfo]()
 
@@ -264,7 +273,19 @@ def hir_to_asm(functions: list[hir.Function], asm: asm_x86_64.x86_64_ASMBuilder)
                     asm.mov(RAX, ptr_opnd)
                     asm.mov(bx, value_opnd)
                     asm.mov(MemRef(RAX, 0, OperandSize(element_size_bits)), bx)
+                elif isinstance(insn, hir.FunctionCall):
+                    args = [literal_or_var(a) for a in insn.arguments]
+                    assert len(args) == 1
+                    asm.mov(RDI, args[0])
 
+                    asm.mov(RBX, RSP)
+                    stack_end = stack_end_offset()
+                    if stack_end % 16 > 0:
+                        stack_end += 16 - (stack_end % 16)
+                    asm.sub(RSP, Constant(stack_end, OperandSize(64)))
+
+                    asm.call(insn.name)
+                    asm.mov(RSP, RBX)
                 else:
                     raise NotImplementedError(type(insn))
 
