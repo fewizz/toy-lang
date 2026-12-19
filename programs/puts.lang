@@ -1,4 +1,4 @@
-extern "C" i32s puts(i8u* str);
+extern i32s puts(i8u* str);
 
 i32s main() {
     i8u[13] str = "Hello world!"c;

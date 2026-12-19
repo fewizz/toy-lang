@@ -414,6 +414,10 @@ class Function:
     name: str
     parameters: list[ParameterNameAndType]
     return_type: type[ctypes._SimpleCData | ctypes._Pointer] | None
+
+
+@dataclass
+class DefinedFunction(Function):
     base_blocks: list[BaseBlock]
 
     def last_variable_defs(self):
@@ -423,3 +427,13 @@ class Function:
                 if v not in result:
                     result.append(v)
         return result
+
+
+@dataclass
+class ExternalFunction(Function):
+    ...
+
+
+@dataclass
+class Hir:
+    functions: list[DefinedFunction | ExternalFunction]

@@ -1,18 +1,42 @@
-import hir
+import hir as hir
 import ctypes
 from typing import Any
+from dataclasses import dataclass
 
 
 class NotReturned(Exception):
     ...
 
 
-def interpret_hir(functions: list[hir.Function], entrypoint: str, args: list[Any]):
-    main = next(f for f in functions if f.name == entrypoint)
-    interpret_function(main, args, functions)
+@dataclass
+class Context():
+    hir: 'hir.Hir'
+    external_functions: dict[str, ctypes._NamedFuncPointer]
 
 
-def interpret_function(function: hir.Function, args: list[Any], functions: list[hir.Function]) -> Any:
+def interpret_hir(h: hir.Hir, entrypoint: str, args: list[Any]):
+    libc = ctypes.CDLL('libc.so.6')
+
+    def load_extern_function(f: hir.ExternalFunction) -> ctypes._NamedFuncPointer:
+        ef = getattr(libc, f.name)
+        ef.argtypes = [p.type for p in f.parameters]
+        return ef
+
+    external_functions = {
+        f.name: load_extern_function(f)
+        for f in h.functions if isinstance(f, hir.ExternalFunction)
+    }
+
+    main = next(f for f in h.functions if f.name == entrypoint)
+    if isinstance(main, hir.ExternalFunction):
+        raise RuntimeError(f'Function \"{main.name}\" is external')
+
+    ctx = Context(h, external_functions)
+
+    interpret_function(ctx, main, args)
+
+
+def interpret_function(ctx: Context, function: hir.DefinedFunction, args: list[Any]) -> Any:
     vars = dict[str, Any]()
     for p, a in zip(function.parameters, args):
         vars[p.name] = a
@@ -98,10 +122,12 @@ def interpret_function(function: hir.Function, args: list[Any], functions: list[
                 ptr.contents.value = value.value
             elif isinstance(insn, hir.FunctionCall):
                 args = [interpret_expression(a) for a in insn.arguments]
-                if insn.name == 'print':
-                    print(*args)
+                f = next(f for f in ctx.hir.functions if f.name == insn.name)
+
+                if isinstance(f, hir.ExternalFunction):
+                    ctx.external_functions[f.name](*args)
                 else:
-                    interpret_function(next(f for f in functions if f.name == insn.name), args, functions)
+                    interpret_function(ctx, f, args)
             else:
                 raise NotImplementedError()
 

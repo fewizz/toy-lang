@@ -453,10 +453,6 @@ def try_parse_function(cursor: SrcCursor):
     if cursor.try_pop('extern'):
         external = True
         cursor.skip_whitespaces()
-        cursor.pop('"')
-        language = cursor.parse_identifier()
-        cursor.pop('"')
-        cursor.skip_whitespaces()
 
     if cursor.try_pop('void'):
         return_type = None
@@ -491,7 +487,7 @@ def try_parse_function(cursor: SrcCursor):
 
     if not external:
         body = try_parse_statements_body(cursor)
-        return st.Function(
+        return st.DefinedFunction(
             name=function_name,
             return_type=return_type,
             parameters=parameters,
@@ -503,9 +499,7 @@ def try_parse_function(cursor: SrcCursor):
         return st.ExternalFunction(
             name=function_name,
             return_type=return_type,
-            parameters=parameters,
-            body=[],
-            language=language
+            parameters=parameters
         )
 
 

@@ -5,7 +5,7 @@ from typing import Callable
 
 @dataclass
 class EdgesInfo:
-    function: hir.Function
+    function: hir.DefinedFunction
 
     succs_by_pred: dict[int, list[int]]  # Для прохождения от начала до конца
     preds_by_succ: dict[int, list[int]]  # Для прохождения от конца до начала
@@ -87,7 +87,7 @@ class DominanceFrontierInfo:
     dominators_by_frontier: dict[int, list[int]]
 
 
-def get_edges_info(function: hir.Function) -> EdgesInfo:
+def get_edges_info(function: hir.DefinedFunction) -> EdgesInfo:
     info = EdgesInfo(function, {}, {}, {})
 
     info.succs_by_pred.setdefault(-1, []).append(0)

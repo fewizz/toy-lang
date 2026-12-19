@@ -17,15 +17,22 @@ class _JumpNotSet(hir.Jump):
 
 
 def ast_to_hir(a: st.AST):
-    result = list[hir.Function]()
+    result = hir.Hir(functions=[])
 
     for f in a.functions:
-        result.append(ast_function_to_hir(a, f))
+        if isinstance(f, st.DefinedFunction):
+            result.functions.append(ast_function_to_hir(a, f))
+        else:
+            result.functions.append(hir.ExternalFunction(
+                name=f.name,
+                parameters=[hir.ParameterNameAndType(p.name, p.type) for p in f.parameters],
+                return_type=f.return_type
+            ))
 
     return result
 
 
-def ast_function_to_hir(a: st.AST, function: st.Function):
+def ast_function_to_hir(a: st.AST, function: st.DefinedFunction):
     base_blocks = list[hir.BaseBlock]()
 
     variables = {p.name: hir.Variable(p.name, p.type) for p in function.parameters}
@@ -66,7 +73,7 @@ def ast_function_to_hir(a: st.AST, function: st.Function):
                 base_block.instructions.append(hir.ArrayAssignment(
                     variable=var,
                     index=hir.Literal(ctypes.c_int32(i)),
-                    value=hir.Literal(ctypes.c_int8(char))
+                    value=hir.Literal(ctypes.c_uint8(char))
                 ))
             return var
         elif isinstance(s, st.VariableReference):
@@ -303,7 +310,7 @@ def ast_function_to_hir(a: st.AST, function: st.Function):
 
     params = [hir.ParameterNameAndType(name=p.name, type=p.type) for p in function.parameters]
 
-    return hir.Function(
+    return hir.DefinedFunction(
         name=function.name,
         parameters=params,
         return_type=function.return_type,

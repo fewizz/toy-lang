@@ -142,14 +142,18 @@ class Function():
     name: str
     return_type: type[ctypes._SimpleCData | ctypes._Pointer] | None
     parameters: list[ParameterNameAndType]
+
+
+@dataclass
+class DefinedFunction(Function):
     body: list[Statement]
 
 
 @dataclass
 class ExternalFunction(Function):
-    language: str
+    ...
 
 
 @dataclass
 class AST():
-    functions: list[Function]
+    functions: list[DefinedFunction | ExternalFunction]
