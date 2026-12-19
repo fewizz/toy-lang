@@ -1,5 +1,5 @@
 import ctypes
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 class Statement:
@@ -50,14 +50,26 @@ class ArrayAccess(Expression):
 
 
 @dataclass
+class StructMemberAccess(Expression):
+    variable: Expression
+    member_name: str
+
+
+@dataclass
 class Cast(Expression):
     expression: Expression
-    dst_type: type[ctypes._SimpleCData | ctypes._Pointer | ctypes.Array]
+    dst_type: type[ctypes._SimpleCData | ctypes._Pointer | ctypes.Array | ctypes.Structure]
+
+
+@dataclass
+class InstanceCreation(Expression):
+    args: list[Expression]
+    dst_type: type[ctypes.Structure]
 
 
 @dataclass
 class VariableDeclaration(Statement):
-    type: type[ctypes._SimpleCData | ctypes._Pointer | ctypes.Array]
+    type: type[ctypes._SimpleCData | ctypes._Pointer | ctypes.Array | ctypes.Structure]
     name: str
     value_expression: Expression
 
@@ -72,6 +84,13 @@ class VariableAssignment(Statement):
 class ArrayAssignment(Statement):
     variable_name: str
     index: Expression
+    value_expression: Expression
+
+
+@dataclass
+class StructMemberAssignment(Statement):
+    variable_name: str
+    memeber_name: str
     value_expression: Expression
 
 
@@ -132,16 +151,16 @@ class Return(Statement):
 
 
 @dataclass
-class ParameterNameAndType():
+class NameAndType():
     name: str
-    type: type[ctypes._SimpleCData | ctypes._Pointer]
+    type: type[ctypes._SimpleCData | ctypes._Pointer | ctypes.Structure]
 
 
 @dataclass
 class Function():
     name: str
-    return_type: type[ctypes._SimpleCData | ctypes._Pointer] | None
-    parameters: list[ParameterNameAndType]
+    return_type: type[ctypes._SimpleCData | ctypes._Pointer | ctypes.Structure] | None
+    parameters: list[NameAndType]
 
 
 @dataclass
@@ -155,5 +174,13 @@ class ExternalFunction(Function):
 
 
 @dataclass
+class Struct():
+    name: str
+    ctypes_type: type[ctypes.Structure]
+    data_members: list[NameAndType]
+
+
+@dataclass
 class AST():
     functions: list[DefinedFunction | ExternalFunction]
+    structs: list[Struct] = field(default_factory=list)

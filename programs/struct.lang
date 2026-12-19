@@ -1,0 +1,10 @@
+struct s {
+    i32s f0;
+    i64s f1;
+}
+
+i32s main() {
+    s v = s(42);
+    v.f0 = v.f0 + 2;
+    return v.f0;
+}

@@ -18,7 +18,7 @@ def test_hir_while_loop_continue():
         }
         return i;
     }
-    """))
+    """), [])
 
     f = st_to_hir.ast_to_hir(st.AST(functions=[function])).functions[0]
     assert isinstance(f, hir.DefinedFunction)
@@ -51,7 +51,7 @@ def test_hir_return_from_while_loop():
         }
         return 1;
     }
-    """))
+    """), [])
 
     f = st_to_hir.ast_to_hir(st.AST(functions=[function])).functions[0]
     assert isinstance(f, hir.DefinedFunction)
@@ -77,7 +77,7 @@ def test_hir_while_loop_break():
         }
         return i;
     }
-    """))
+    """), [])
 
     f = st_to_hir.ast_to_hir(st.AST(functions=[function])).functions[0]
     assert isinstance(f, hir.DefinedFunction)
@@ -116,7 +116,7 @@ def test_hir_if_else_inside_do_while_loop():
 
         return i;
     }
-    """))
+    """), [])
 
     f = st_to_hir.ast_to_hir(st.AST(functions=[function])).functions[0]
     assert isinstance(f, hir.DefinedFunction)
@@ -145,7 +145,7 @@ def test_st_to_hir_array():
         i32s[4] x = [2, 3, 4, 5];
         return 0;
     }
-    """))
+    """), [])
 
     f = st_to_hir.ast_to_hir(st.AST(functions=[function])).functions[0]
     assert isinstance(f, hir.DefinedFunction)

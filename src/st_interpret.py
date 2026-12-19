@@ -8,6 +8,7 @@ from dataclasses import dataclass
 class Context():
     ast: st.AST
     external_functions: dict[str, ctypes._NamedFuncPointer]
+    structures: dict[str, type[ctypes.Structure]]
 
 
 def interpret_ast(ast: st.AST, entrypoint: str = 'main'):
@@ -23,7 +24,11 @@ def interpret_ast(ast: st.AST, entrypoint: str = 'main'):
         for f in ast.functions if isinstance(f, st.ExternalFunction)
     }
 
-    ctx = Context(ast, external_functions)
+    structures = dict[str, type[ctypes.Structure]]()
+    for s in ast.structs:
+        structures[s.name] = s.ctypes_type
+
+    ctx = Context(ast, external_functions, structures)
 
     return interpret_function(ctx, entrypoint, [])
 
@@ -106,6 +111,10 @@ def interpret_expression(ctx: Context, expression: st.Expression, scopes: list[d
     elif isinstance(expression, st.Cast):
         value = interpret_expression(ctx, expression.expression, scopes)
         return expression.dst_type(value)
+    elif isinstance(expression, st.InstanceCreation):
+        assert issubclass(expression.dst_type, ctypes.Structure)
+        args = [interpret_expression(ctx, a, scopes) for a in expression.args]
+        return expression.dst_type(*args)
     elif isinstance(expression, st.FunctionCall):
         external_function = ctx.external_functions.get(expression.name)
         args = [interpret_expression(ctx, a, scopes) for a in expression.arguments]
@@ -126,6 +135,11 @@ def interpret_expression(ctx: Context, expression: st.Expression, scopes: list[d
         assert isinstance(index, ctypes.c_int32)
 
         return array._type_(array[index.value])
+    elif isinstance(expression, st.StructMemberAccess):
+        object = interpret_expression(ctx, expression.variable, scopes)
+        assert isinstance(object, ctypes.Structure)
+        result_type = next(f[1] for f in object._fields_ if f[0] == expression.member_name)
+        return result_type(getattr(object, expression.member_name))
     else:
         raise NotImplementedError(type(expression))
 
@@ -192,6 +206,16 @@ def interpret_statements(ctx: Context, statements: list[st.Statement], scopes: l
             ptr_var = scope[s.variable_name]
             assert isinstance(ptr_var, ctypes._Pointer)
             ptr_var.contents.value = value.value
+        elif isinstance(s, st.StructMemberAssignment):
+            for scope in reversed(scopes):
+                if s.variable_name in scope:
+                    break
+            else:
+                raise RuntimeError(f'No variable "{s.variable_name}" is defined')
+            value = interpret_expression(ctx, s.value_expression, scopes)
+            object_var = scope[s.variable_name]
+            assert isinstance(object_var, ctypes.Structure)
+            setattr(object_var, s.memeber_name, value.value)
 
         elif isinstance(s, st.WhileLoop):
             while interpret_expression(ctx, s.expression, scopes):
