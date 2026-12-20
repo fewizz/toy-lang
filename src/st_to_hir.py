@@ -4,18 +4,6 @@ import ctypes
 from typing import Generator, final, override
 
 
-@final
-class _JumpNotSet(hir.Jump):
-
-    @override
-    def variable_refs(self) -> Generator[hir.Variable, None, None]:
-        raise RuntimeError()
-
-    @override
-    def replace_variable_ref(self, a: hir.Variable, b: hir.Variable) -> None:
-        raise RuntimeError()
-
-
 def ast_to_hir(a: st.AST):
     result = hir.Hir(functions=[])
 
@@ -329,3 +317,15 @@ def ast_function_to_hir(a: st.AST, function: st.DefinedFunction):
         return_type=function.return_type,
         base_blocks=base_blocks
     )
+
+
+@final
+class _JumpNotSet(hir.Jump):
+
+    @override
+    def variable_refs(self) -> Generator[hir.Variable, None, None]:
+        raise RuntimeError()
+
+    @override
+    def replace_variable_ref(self, a: hir.Variable, b: hir.Variable) -> None:
+        raise RuntimeError()

@@ -243,7 +243,7 @@ def try_parse_expression(cursor: SrcCursor, structs: list[st.Struct]) -> st.Expr
             break
 
     op = (
-        cursor.try_pop('==') or cursor.try_pop('>>') or cursor.try_pop('<<') or
+        cursor.try_pop('==') or cursor.try_pop('!=') or cursor.try_pop('>>') or cursor.try_pop('<<') or
         cursor.try_pop('+') or cursor.try_pop('-') or cursor.try_pop('*') or cursor.try_pop('/') or
         cursor.try_pop('>') or cursor.try_pop('<') or cursor.try_pop('&') or cursor.try_pop('|')
     )

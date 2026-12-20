@@ -2,7 +2,7 @@ import hir
 import ctypes
 import asm_x86_64
 import hir_format
-from asm_x86_64 import RAX, EAX, RBX, EBX, RDI, RSP, get_a, get_b, MemRef, OperandSize, Operand, Constant, Register
+from asm_x86_64 import RAX, EAX, RBX, EBX, RDI, RSP, RBP, get_a, get_b, MemRef, OperandSize, Operand, Constant, Register
 from dataclasses import dataclass
 
 
@@ -43,6 +43,9 @@ def hir_to_asm(h: hir.Hir, asm: asm_x86_64.x86_64_ASMBuilder) -> str:
             )
             stack_allocs.append(result)
             return result
+
+        rbp_offset = stack_alloc(8).rsp_offset
+        asm.mov(MemRef(RSP, -rbp_offset, OperandSize(64)), RBP)
 
         def label(bb: hir.BaseBlock):
             idx = f.base_blocks.index(bb)
@@ -110,6 +113,11 @@ def hir_to_asm(h: hir.Hir, asm: asm_x86_64.x86_64_ASMBuilder) -> str:
 
                     asm.mov(MemRef(RSP, -dst_offset, left.size), left)
                     asm.add(MemRef(RSP, -dst_offset, left.size), right)
+                elif e.op == '!=':
+                    asm.mov(EAX, Constant(0, OperandSize(32)))
+                    asm.cmp(left, right)
+                    asm.set_l('al')
+                    asm.mov(MemRef(RSP, -dst_offset, OperandSize(32)), EAX)
                 elif e.op == '<':
                     asm.mov(EAX, Constant(0, OperandSize(32)))
                     asm.cmp(left, right)
@@ -196,6 +204,30 @@ def hir_to_asm(h: hir.Hir, asm: asm_x86_64.x86_64_ASMBuilder) -> str:
                 asm.mov(result, RAX)
                 return result
 
+            elif isinstance(e, hir.FunctionCall):
+                dst_offset = stack_alloc(8).rsp_offset
+                args = [literal_or_var(a) for a in e.arguments]
+                assert len(args) <= 1, len(args)
+
+                if len(args) >= 1:
+                    asm.mov(RDI, args[0])
+                if len(args) >= 2:
+                    raise NotImplementedError()
+
+                asm.mov(RBX, RSP)
+                stack_end = stack_end_offset() + 8
+                if stack_end % 16 > 0:
+                    stack_end += 16 - (stack_end % 16)
+                asm.sub(RSP, Constant(stack_end, OperandSize(64)))
+                asm.mov(RBP, RSP)
+                asm.sub(RSP, Constant(16, OperandSize(64)))
+
+                asm.call(e.name)
+                asm.mov(RSP, RBX)
+                bits = ctypes.sizeof(e.return_tp)*8
+                result = MemRef(RSP, -dst_offset, OperandSize(bits))
+                asm.mov(result, get_a(bits))
+                return result
             else:
                 raise NotImplementedError(type(e))
 
@@ -301,6 +333,7 @@ def hir_to_asm(h: hir.Hir, asm: asm_x86_64.x86_64_ASMBuilder) -> str:
                         asm.mov(EAX, v)
                     else:
                         raise NotImplementedError(v.size_bits())
+                asm.mov(RBP, MemRef(RSP, -rbp_offset, OperandSize(64)))
                 asm.ret()
             elif isinstance(bb.jump, hir.ConditionalJump):
                 src_opnd = literal_or_var(bb.jump.value)

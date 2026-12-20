@@ -21,6 +21,8 @@ def main():
 
     parser.add_argument('-o', '--output', required=True)
 
+    parser.add_argument('-l', '--library', action='append', default=[])
+
     parser.add_argument('file')
 
     args = parser.parse_args()
@@ -82,6 +84,7 @@ def main():
                         '-lgcc_eh',
                         '-lpthread',
                         '/usr/lib/crtn.o',
+                        *[f'-l{lib}' for lib in args.library]
                     ])
 
 

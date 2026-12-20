@@ -106,6 +106,7 @@ RDI = Register(OperandSize(64), 'rdi')
 RSI = Register(OperandSize(64), 'rsi')
 
 RSP = Register(OperandSize(64), 'rsp')
+RBP = Register(OperandSize(64), 'rbp')
 
 
 def get_a(bits: int):
@@ -153,6 +154,10 @@ class x86_64_ASMBuilder(ABC):
 
     @abstractmethod
     def cmp(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef):
+        raise NotImplementedError()
+
+    @abstractmethod
+    def set_ne(self, v: str):
         raise NotImplementedError()
 
     @abstractmethod
