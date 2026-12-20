@@ -2,6 +2,8 @@ import string
 import st
 import ctypes
 from dataclasses import dataclass, field
+from contextlib import contextmanager
+from typing import Callable
 
 
 def parse_ast(src: str):
@@ -12,15 +14,14 @@ def parse_ast(src: str):
 
     while True:
         cursor.try_skip_whitespaces()
-        if cursor.remaining() == 0:
+        if cursor.done():
             break
 
-        tmp = cursor.copy()
         try:
-            function = try_parse_function(cursor, structs)
-            functions.append(function)
+            with cursor.reset_on_exception():
+                function = try_parse_function(cursor, structs)
+                functions.append(function)
         except ParsingException:
-            cursor._pos = tmp._pos
             struct = try_parse_struct(cursor, structs)
             structs.append(struct)
 
@@ -40,24 +41,8 @@ class SrcCursor():
     _src: str
     _pos: int = field(default=0)
 
-    def remaining(self):
-        return len(self._src) - self._pos
-
-    def copy(self):
-        return SrcCursor(_src=self._src, _pos=self._pos)
-
-    def try_skip_whitespaces(self):
-        skipped = 0
-        for ch in self._src[self._pos:]:
-            if ch in string.whitespace:
-                skipped += 1
-            else:
-                break
-        if skipped:
-            self._pos += skipped
-            return True
-        else:
-            return False
+    def done(self):
+        return self._pos >= len(self._src)
 
     @property
     def current_line(self):
@@ -68,38 +53,6 @@ class SrcCursor():
             ...
         return self._src[self._pos:]
 
-    def skip_whitespaces(self):
-        if not self.try_skip_whitespaces():
-            raise ParsingException()
-
-    def try_pop_digits_str(self):
-        digits = str()
-        for ch in self._src[self._pos:]:
-            if ch in string.digits:
-                digits += ch
-            else:
-                break
-        self._pos += len(digits)
-        return digits
-
-    def pop_digits_str(self):
-        digits = self.try_pop_digits_str()
-        if len(digits) == 0:
-            raise ParsingException(f'Expected digits, got "{''.join(self._src[self._pos:][:15])}..."')
-        return digits
-
-    def parse_identifier(self):
-        name = str()
-        for ch in self._src[self._pos:]:
-            if ch in string.ascii_letters + string.digits + '_':
-                name += ch
-            else:
-                break
-        if len(name) == 0:
-            raise ParsingException(f'Expected identifier, got "{''.join(self._src[self._pos:][:15])}..."')
-        self._pos += len(name)
-        return name
-
     def try_pop(self, s: str):
         ln = len(s)
         if self._src[self._pos:][:ln] == s:
@@ -108,10 +61,6 @@ class SrcCursor():
         else:
             return None
 
-    def starts_with(self, s: str):
-        ln = len(s)
-        return self._src[self._pos:][:ln] == s
-
     def pop(self, s: str):
         ln = len(s)
         if self._src[self._pos:][:ln] == s:
@@ -119,16 +68,59 @@ class SrcCursor():
         else:
             raise ParsingException(f'Expected "{s}", got "{''.join(self._src[self._pos:][:15])}..."')
 
+    def starts_with(self, s: str):
+        ln = len(s)
+        return self._src[self._pos:][:ln] == s
+
+    def try_pop_while(self, condition: Callable[[str], bool]):
+        result = ''
+        while self._pos < len(self._src):
+            char = self._src[self._pos]
+            if not condition(char):
+                break
+            result += char
+            self._pos += 1
+        return result
+
+    def try_skip_whitespaces(self):
+        return self.try_pop_while(lambda char: char in string.whitespace)
+
+    def skip_whitespaces(self):
+        if not self.try_skip_whitespaces():
+            raise ParsingException()
+
+    def try_pop_digits_str(self):
+        return self.try_pop_while(lambda char: char in string.digits)
+
+    def pop_digits_str(self):
+        if not (digits := self.try_pop_digits_str()):
+            raise ParsingException(f'Expected digits, got "{''.join(self._src[self._pos:][:15])}..."')
+        return digits
+
+    def pop_identifier(self):
+        if not (identifier := self.try_pop_while(lambda char: char in string.ascii_letters + string.digits + '_')):
+            raise ParsingException(f'Expected identifier, got "{''.join(self._src[self._pos:][:15])}..."')
+        return identifier
+
+    @contextmanager
+    def reset_on_exception(self):
+        prev_pos = self._pos
+        try:
+            yield
+        except Exception:
+            self._pos = prev_pos
+            raise
+
 
 def try_parse_expression(cursor: SrcCursor, structs: list[st.Struct]) -> st.Expression:
     cursor.try_skip_whitespaces()
 
     if cursor.try_pop('('):
-        tmp = cursor.copy()
         try:
-            dst_type = try_parse_type(cursor, structs)
+            with cursor.reset_on_exception():
+                dst_type = try_parse_type(cursor, structs)
         except UnknownTypeException:
-            cursor._pos = tmp._pos
+            ...
         else:
             cursor.try_skip_whitespaces()
             cursor.pop(')')
@@ -141,15 +133,20 @@ def try_parse_expression(cursor: SrcCursor, structs: list[st.Struct]) -> st.Expr
         return expression
 
     if cursor.try_pop('"'):
-        start = cursor._pos
+
         prev_char = None
-        while True:
-            cur_char = cursor._src[cursor._pos]
-            cursor._pos += 1
-            if cur_char == '"' and prev_char != '\\':
-                break
-            prev_char = cur_char
-        str_bytes = bytes(cursor._src[start:cursor._pos-1].encode('utf-8')) + b'\0'
+
+        def on_char(char: str):
+            nonlocal prev_char
+            result = not (char == '"' and prev_char != '\\')
+            prev_char = char
+            return result
+
+        string = cursor.try_pop_while(on_char)
+
+        cursor.pop('"')
+
+        str_bytes = bytes(string.encode('utf-8')) + b'\0'
         cursor.pop('c')
         return st.CStringLiteral(str_bytes)
 
@@ -205,7 +202,7 @@ def try_parse_expression(cursor: SrcCursor, structs: list[st.Struct]) -> st.Expr
 
         expression = st.Array(elements=tuple(elements))
     else:
-        id = cursor.parse_identifier()
+        id = cursor.pop_identifier()
         if cursor.try_pop('('):
             args = list[st.Expression]()
             first = True
@@ -245,7 +242,7 @@ def try_parse_expression(cursor: SrcCursor, structs: list[st.Struct]) -> st.Expr
             cursor.try_skip_whitespaces()
         elif cursor.try_pop('.'):
             cursor.try_skip_whitespaces()
-            member_name = cursor.parse_identifier()
+            member_name = cursor.pop_identifier()
             cursor.try_skip_whitespaces()
             expression = st.StructMemberAccess(variable=expression, member_name=member_name)
         else:
@@ -313,7 +310,7 @@ def try_parse_statement(cursor: SrcCursor, structs: list[st.Struct]) -> st.State
         body = try_parse_statements_body(cursor, structs)
         cursor.try_skip_whitespaces()
 
-        id = cursor.parse_identifier()
+        id = cursor.pop_identifier()
         assert id == 'while'
         cursor.try_skip_whitespaces()
         cursor.pop('(')
@@ -344,58 +341,54 @@ def try_parse_statement(cursor: SrcCursor, structs: list[st.Struct]) -> st.State
         cursor.pop(';')
         return st.Return(expression=expression)
 
-    tmp = cursor.copy()
-
     try:
-        tmp_before_func = cursor.copy()
-
-        first_id = cursor.parse_identifier()
-        cursor.try_skip_whitespaces()
-
-        if cursor.try_pop('('):
-            args = list[st.Expression]()
-            first = True
-            while True:
-                cursor.try_skip_whitespaces()
-                if cursor.try_pop(')'):
-                    break
-
-                if first:
-                    first = False
-                else:
-                    cursor.pop(',')
+        with cursor.reset_on_exception():
+            try:
+                with cursor.reset_on_exception():
+                    first_id = cursor.pop_identifier()
                     cursor.try_skip_whitespaces()
 
-                exp = try_parse_expression(cursor, structs)
-                args.append(exp)
+                    cursor.pop('(')
+                    args = list[st.Expression]()
+                    first = True
+                    while True:
+                        cursor.try_skip_whitespaces()
+                        if cursor.try_pop(')'):
+                            break
+
+                        if first:
+                            first = False
+                        else:
+                            cursor.pop(',')
+                            cursor.try_skip_whitespaces()
+
+                        exp = try_parse_expression(cursor, structs)
+                        args.append(exp)
+                        cursor.try_skip_whitespaces()
+
+                    cursor.try_skip_whitespaces()
+                    cursor.pop(';')
+                    return st.FunctionCall(name=first_id, arguments=tuple(args))
+
+            except ParsingException:
+                try:
+                    var_type = try_parse_type(cursor, structs)
+                except UnknownTypeException as e:
+                    raise ParsingException from e
+
                 cursor.try_skip_whitespaces()
+                name = cursor.pop_identifier()
+                cursor.try_skip_whitespaces()
+                cursor.pop('=')
+                cursor.try_skip_whitespaces()
+                expression = try_parse_expression(cursor, structs)
 
-            cursor.try_skip_whitespaces()
-            cursor.pop(';')
-            return st.FunctionCall(name=first_id, arguments=tuple(args))
+                cursor.try_skip_whitespaces()
+                cursor.pop(';')
 
-        cursor._pos = tmp_before_func._pos
-
-        try:
-            var_type = try_parse_type(cursor, structs)
-        except UnknownTypeException as e:
-            raise ParsingException(e)
-
-        cursor.try_skip_whitespaces()
-        name = cursor.parse_identifier()
-        cursor.try_skip_whitespaces()
-        cursor.pop('=')
-        cursor.try_skip_whitespaces()
-        expression = try_parse_expression(cursor, structs)
-
-        cursor.try_skip_whitespaces()
-        cursor.pop(';')
-
-        return st.VariableDefinition(type=var_type, name=name, value_expression=expression)
+                return st.VariableDefinition(type=var_type, name=name, value_expression=expression)
 
     except ParsingException:
-        cursor._pos = tmp._pos
-
         result = try_parse_expression(cursor, structs)
         cursor.try_skip_whitespaces()
 
@@ -465,7 +458,7 @@ def try_parse_type(
     structs: list[st.Struct]
 ) -> type[ctypes._SimpleCData | ctypes._Pointer | ctypes.Array | ctypes.Structure]:
     size = None
-    result = parse_simple_type(cursor.parse_identifier(), structs)
+    result = parse_simple_type(cursor.pop_identifier(), structs)
 
     if cursor.try_pop('['):
         cursor.try_skip_whitespaces()
@@ -497,7 +490,7 @@ def try_parse_function(cursor: SrcCursor, structs: list[st.Struct]):
             raise ParsingException from e
         assert not issubclass(return_type, ctypes.Array)
     cursor.skip_whitespaces()
-    function_name = cursor.parse_identifier()
+    function_name = cursor.pop_identifier()
     cursor.try_skip_whitespaces()
 
     cursor.pop('(')
@@ -517,7 +510,7 @@ def try_parse_function(cursor: SrcCursor, structs: list[st.Struct]):
         assert not issubclass(type, ctypes.Array)
         cursor.skip_whitespaces()
 
-        name = cursor.parse_identifier()
+        name = cursor.pop_identifier()
         cursor.try_skip_whitespaces()
 
         parameters.append(st.NameAndType(name=name, type=type))
@@ -544,7 +537,7 @@ def try_parse_struct(cursor: SrcCursor, structs: list[st.Struct]) -> st.Struct:
     cursor.try_skip_whitespaces()
     cursor.pop('struct')
     cursor.skip_whitespaces()
-    struct_name = cursor.parse_identifier()
+    struct_name = cursor.pop_identifier()
     cursor.try_skip_whitespaces()
     cursor.pop('{')
 
@@ -558,7 +551,7 @@ def try_parse_struct(cursor: SrcCursor, structs: list[st.Struct]) -> st.Struct:
         type = try_parse_type(cursor, structs)
         assert not issubclass(type, ctypes.Array)
         cursor.skip_whitespaces()
-        name = cursor.parse_identifier()
+        name = cursor.pop_identifier()
         cursor.try_skip_whitespaces()
         cursor.pop(';')
         data_members.append(st.NameAndType(name=name, type=type))
