@@ -138,46 +138,59 @@ def ast_function_to_hir(a: st.AST, function: st.DefinedFunction):
     ):
         nonlocal base_block
 
-        if isinstance(s, st.VariableDefinition) or isinstance(s, st.VariableAssignment):
-            variable = None
-
-            if isinstance(s, st.VariableDefinition):
-                if s.name in variables:
-                    raise RuntimeError(f'variable "{s.name}" is already declared')
-                variable = hir.Variable(name=s.name, tp=s.type)
-                variables[s.name] = variable
-            else:
-                variable = variables[s.variable_name]
-
-            expression = parse_expression(s.value_expression, variable)
-
-            expression_type = expression.result_type()
+        if isinstance(s, st.VariableDefinition):
+            if s.name in variables:
+                raise RuntimeError(f'variable "{s.name}" is already defined')
+            variable = hir.Variable(name=s.name, tp=s.type)
+            variables[s.name] = variable
+            value_expression = parse_expression(s.value_expression, variable)
+            expression_type = value_expression.result_type()
             variable_type = variable.result_type()
 
             assert expression_type is variable_type, (expression_type, variable_type)
 
-            # No need to assign self
-            if expression is not variable:
+            if value_expression is not variable:
                 base_block.instructions.append(hir.Assignment(
                     dst=variable,
-                    value=expression
+                    value=value_expression
                 ))
-        elif isinstance(s, st.ArrayAssignment):
-            variable = variables[s.variable_name]
-            index = var_or_literal(parse_expression(s.index))
-            value = var_or_literal(parse_expression(s.value_expression))
-            base_block.instructions.append(hir.ArrayAssignment(
-                variable=variable,
-                index=index,
-                value=value
-            ))
-        elif isinstance(s, st.PointerAssignment):
-            variable = variables[s.variable_name]
-            value = var_or_literal(parse_expression(s.value_expression))
-            base_block.instructions.append(hir.PointerAssignment(
-                variable=variable,
-                value=value
-            ))
+
+        elif isinstance(s, st.Assignment):
+            if isinstance(s.dst_expression, st.VariableReference):
+                variable = variables[s.dst_expression.name]
+                value_expression = parse_expression(s.value_expression)
+
+                expression_type = value_expression.result_type()
+                variable_type = variable.result_type()
+
+                assert expression_type is variable_type, (expression_type, variable_type)
+
+                # No need to assign self
+                if value_expression is not variable:
+                    base_block.instructions.append(hir.Assignment(
+                        dst=variable,
+                        value=value_expression
+                    ))
+            elif isinstance(s.dst_expression, st.ArrayAccess):
+                var = s.dst_expression.variable
+                assert isinstance(var, st.VariableReference)
+                variable = variables[var.name]
+                index = var_or_literal(parse_expression(s.dst_expression.index))
+                value = var_or_literal(parse_expression(s.value_expression))
+                base_block.instructions.append(hir.ArrayAssignment(
+                    variable=variable,
+                    index=index,
+                    value=value
+                ))
+            elif isinstance(s.dst_expression, st.PointerDereference):
+                variable = variables[s.dst_expression.variable_name]
+                value = var_or_literal(parse_expression(s.value_expression))
+                base_block.instructions.append(hir.PointerAssignment(
+                    variable=variable,
+                    value=value
+                ))
+            else:
+                raise NotImplementedError(type(s.dst_expression))
         elif isinstance(s, st.FunctionCall):
             args = [var_or_literal(parse_expression(a)) for a in s.arguments]
             f = next(f for f in a.functions if f.name == s.name)

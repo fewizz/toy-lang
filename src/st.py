@@ -75,28 +75,8 @@ class VariableDefinition(Statement):
 
 
 @dataclass
-class VariableAssignment(Statement):
-    variable_name: str
-    value_expression: Expression
-
-
-@dataclass
-class ArrayAssignment(Statement):
-    variable_name: str
-    index: Expression
-    value_expression: Expression
-
-
-@dataclass
-class StructMemberAssignment(Statement):
-    variable_name: str
-    memeber_name: str
-    value_expression: Expression
-
-
-@dataclass
-class PointerAssignment(Statement):
-    variable_name: str
+class Assignment(Statement):
+    dst_expression: 'VariableReference | PointerDereference | ArrayAccess | StructMemberAccess'
     value_expression: Expression
 
 

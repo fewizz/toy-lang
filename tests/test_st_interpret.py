@@ -6,8 +6,8 @@ import ctypes
 
 def test_assignment():
     s = toy_to_st.try_parse_statement(toy_to_st.SrcCursor('x = 0;'), [])
-    assert isinstance(s, st.VariableAssignment)
-    assert s.variable_name == 'x'
+    assert isinstance(s, st.Assignment)
+    assert s.dst_expression == st.VariableReference('x')
     assert isinstance(s.value_expression, st.NumericLiteral) and s.value_expression.value.value == 0
 
 

@@ -22,7 +22,7 @@ class Expression:
 @dataclass
 class Variable(Expression):
     name: str
-    tp: type[ctypes._SimpleCData | ctypes._Pointer | ctypes.Array]
+    tp: type[ctypes._SimpleCData | ctypes._Pointer | ctypes.Array | ctypes.Structure]
 
     @override
     def result_type(self):
@@ -107,7 +107,7 @@ class Literal(Expression):
 @dataclass
 class Cast(Expression):
     expression: Variable | Literal
-    dst_type: type[ctypes._SimpleCData | ctypes._Pointer | ctypes.Array]
+    dst_type: type[ctypes._SimpleCData | ctypes._Pointer | ctypes.Array | ctypes.Structure]
 
     @override
     def result_type(self):
@@ -205,7 +205,7 @@ class ProcedureCall(Instruction):
 
 @dataclass
 class FunctionCall(ProcedureCall, Expression):
-    return_tp: type[ctypes._SimpleCData | ctypes._Pointer | ctypes.Array]
+    return_tp: type[ctypes._SimpleCData | ctypes._Pointer | ctypes.Array | ctypes.Structure]
 
     @override
     def result_type(self):
@@ -406,14 +406,14 @@ class Return(Jump):
 @dataclass
 class ParameterNameAndType():
     name: str
-    type: type[ctypes._SimpleCData | ctypes._Pointer]
+    type: type[ctypes._SimpleCData | ctypes._Pointer | ctypes.Array | ctypes.Structure]
 
 
 @dataclass
 class Function:
     name: str
     parameters: list[ParameterNameAndType]
-    return_type: type[ctypes._SimpleCData | ctypes._Pointer] | None
+    return_type: type[ctypes._SimpleCData | ctypes._Pointer | ctypes.Array | ctypes.Structure] | None
 
 
 @dataclass

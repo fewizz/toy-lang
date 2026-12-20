@@ -147,7 +147,10 @@ def interpret_expression(ctx: Context, expression: st.Expression, scopes: list[d
         assert isinstance(array, ctypes.Array)
         assert isinstance(index, ctypes.c_int32)
 
-        return array._type_(array[index.value])
+        element_type = array._type_
+        element_ptr = ctypes.pointer(element_type.from_buffer(array, ctypes.sizeof(element_type)*index.value))
+
+        return element_ptr.contents
 
     elif isinstance(expression, st.StructMemberAccess):
         object = interpret_expression(ctx, expression.variable, scopes)
@@ -193,51 +196,19 @@ def interpret_statements(ctx: Context, statements: list[st.Statement], scopes: l
                 interpret_statements(ctx, s.true_body, scopes)
             else:
                 interpret_statements(ctx, s.false_body, scopes)
-        elif isinstance(s, st.VariableAssignment):
-            for scope in reversed(scopes):
-                if s.variable_name in scope:
-                    break
-            else:
-                raise RuntimeError(f'Variable "{s.variable_name}" is not defined')
-
+        elif isinstance(s, st.Assignment):
+            var = interpret_expression(ctx, s.dst_expression, scopes)
             value = interpret_expression(ctx, s.value_expression, scopes)
-            assert type(scope[s.variable_name]) is type(value)
-            var = scope[s.variable_name]
-            assert isinstance(var, ctypes._SimpleCData)
-            var.value = value.value
-        elif isinstance(s, st.ArrayAssignment):
-            for vars in reversed(scopes):
-                if s.variable_name in vars:
-                    array = vars[s.variable_name]
-                    break
-            else:
-                raise RuntimeError(f'No variable "{s.variable_name}" is defined')
 
-            index = interpret_expression(ctx, s.index, scopes)
-            assert isinstance(index, ctypes.c_int32)
-            assert isinstance(array, ctypes.Array)
-            array[index.value] = interpret_expression(ctx, s.value_expression, scopes)
-        elif isinstance(s, st.PointerAssignment):
-            for scope in reversed(scopes):
-                if s.variable_name in scope:
-                    break
+            if isinstance(var, ctypes._SimpleCData):
+                var.value = value.value
             else:
-                raise RuntimeError(f'No variable "{s.variable_name}" is defined')
+                raise NotImplementedError(type(var))
 
-            value = interpret_expression(ctx, s.value_expression, scopes)
-            ptr_var = scope[s.variable_name]
-            assert isinstance(ptr_var, ctypes._Pointer)
-            ptr_var.contents.value = value.value
-        elif isinstance(s, st.StructMemberAssignment):
-            for scope in reversed(scopes):
-                if s.variable_name in scope:
-                    break
-            else:
-                raise RuntimeError(f'No variable "{s.variable_name}" is defined')
-            value = interpret_expression(ctx, s.value_expression, scopes)
-            object_var = scope[s.variable_name]
-            assert isinstance(object_var, ctypes.Structure)
-            setattr(object_var, s.memeber_name, value.value)
+            # assert type(scope[s.variable_name]) is type(value)
+            # var = scope[s.variable_name]
+            # assert isinstance(var, ctypes._SimpleCData)
+            # var.value = value.value
 
         elif isinstance(s, st.WhileLoop):
             while interpret_expression(ctx, s.expression, scopes):

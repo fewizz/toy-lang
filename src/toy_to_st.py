@@ -408,28 +408,7 @@ def try_parse_statement(cursor: SrcCursor, structs: list[st.Struct]) -> st.State
             cursor.try_skip_whitespaces()
             value_expression = try_parse_expression(cursor, structs)
 
-            if isinstance(result, st.VariableReference):
-                result = st.VariableAssignment(result.name, value_expression=value_expression)
-            elif isinstance(result, st.ArrayAccess):
-                assert isinstance(result.variable, st.VariableReference)
-                result = st.ArrayAssignment(
-                    variable_name=result.variable.name, index=result.index, value_expression=value_expression
-                )
-            elif isinstance(result, st.PointerDereference):
-                result = st.PointerAssignment(
-                    variable_name=result.variable_name, value_expression=expression
-                )
-            elif isinstance(result, st.StructMemberAccess):
-                assert isinstance(result.variable, st.VariableReference)
-                result = st.StructMemberAssignment(
-                    variable_name=result.variable.name,
-                    memeber_name=result.member_name,
-                    value_expression=value_expression
-                )
-            else:
-                raise NotImplementedError(type(result))
-
-            cursor.try_skip_whitespaces()
+            result = st.Assignment(dst_expression=result, value_expression=value_expression)
 
         cursor.pop(';')
         return result
