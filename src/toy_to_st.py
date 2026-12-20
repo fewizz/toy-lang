@@ -186,13 +186,10 @@ def try_parse_expression(cursor: SrcCursor, structs: list[st.Struct]) -> st.Expr
     elif cursor.try_pop('['):
         elements = list[st.Expression]()
 
-        first = True
         cursor.try_skip_whitespaces()
 
         while not cursor.try_pop(']'):
-            if first:
-                first = False
-            else:
+            if elements:
                 cursor.pop(',')
                 cursor.try_skip_whitespaces()
 
@@ -205,12 +202,9 @@ def try_parse_expression(cursor: SrcCursor, structs: list[st.Struct]) -> st.Expr
         id = cursor.pop_identifier()
         if cursor.try_pop('('):
             args = list[st.Expression]()
-            first = True
             cursor.try_skip_whitespaces()
             while not cursor.try_pop(')'):
-                if first:
-                    first = False
-                else:
+                if args:
                     cursor.pop(',')
                     cursor.try_skip_whitespaces()
 
@@ -345,20 +339,16 @@ def try_parse_statement(cursor: SrcCursor, structs: list[st.Struct]) -> st.State
         with cursor.reset_on_exception():
             try:
                 with cursor.reset_on_exception():
-                    first_id = cursor.pop_identifier()
+                    function_name = cursor.pop_identifier()
                     cursor.try_skip_whitespaces()
 
                     cursor.pop('(')
+                    cursor.try_skip_whitespaces()
                     args = list[st.Expression]()
-                    first = True
-                    while True:
+                    while not cursor.try_pop(')'):
                         cursor.try_skip_whitespaces()
-                        if cursor.try_pop(')'):
-                            break
 
-                        if first:
-                            first = False
-                        else:
+                        if args:
                             cursor.pop(',')
                             cursor.try_skip_whitespaces()
 
@@ -368,7 +358,7 @@ def try_parse_statement(cursor: SrcCursor, structs: list[st.Struct]) -> st.State
 
                     cursor.try_skip_whitespaces()
                     cursor.pop(';')
-                    return st.FunctionCall(name=first_id, arguments=tuple(args))
+                    return st.FunctionCall(name=function_name, arguments=tuple(args))
 
             except ParsingException:
                 try:
@@ -497,12 +487,9 @@ def try_parse_function(cursor: SrcCursor, structs: list[st.Struct]):
     cursor.try_skip_whitespaces()
 
     parameters = list[st.NameAndType]()
-    first = True
 
     while not cursor.try_pop(')'):
-        if first:
-            first = False
-        else:
+        if parameters:
             cursor.pop(',')
             cursor.try_skip_whitespaces()
 
