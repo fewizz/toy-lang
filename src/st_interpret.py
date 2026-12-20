@@ -57,15 +57,21 @@ def interpret_function(
 
 def interpret_expression(ctx: Context, expression: st.Expression, scopes: list[dict[str, Any]]) -> Any:
     if isinstance(expression, st.NumericLiteral):
-        return type(expression.value)(expression.value.value)
-    elif isinstance(expression, st.CStringLiteral):
-        result = (ctypes.c_uint8 * len(expression.value))(*[b for b in expression.value])
+        tp = type(expression.value)
+        result = tp(expression.value.value)
         return result
+
+    elif isinstance(expression, st.CStringLiteral):
+        tp = (ctypes.c_uint8 * len(expression.value))
+        result = tp(*[b for b in expression.value])
+        return result
+
     elif isinstance(expression, st.VariableReference):
         for scope in reversed(scopes):
             if expression.name in scope:
                 return scope[expression.name]
         raise RuntimeError(f'No variable "{expression.name}" is defined')
+
     elif isinstance(expression, st.VariablePointer):
         for scope in reversed(scopes):
             if expression.variable_name in scope:
@@ -73,6 +79,7 @@ def interpret_expression(ctx: Context, expression: st.Expression, scopes: list[d
                 ptr = ctypes.pointer(variable)
                 return ptr
         raise RuntimeError(f'No variable "{expression.variable_name}" is defined')
+
     elif isinstance(expression, st.PointerDereference):
         for scope in reversed(scopes):
             if expression.variable_name in scope:
@@ -80,6 +87,7 @@ def interpret_expression(ctx: Context, expression: st.Expression, scopes: list[d
                 assert isinstance(variable, ctypes._Pointer)
                 return variable.contents
         raise RuntimeError(f'No variable "{expression.variable_name}" is defined')
+
     elif isinstance(expression, st.BinaryOp):
         left = interpret_expression(ctx, expression.left, scopes)
         right = interpret_expression(ctx, expression.right, scopes)
@@ -108,13 +116,16 @@ def interpret_expression(ctx: Context, expression: st.Expression, scopes: list[d
         elif expression.op == '|':
             return ctypes.c_int32(left.value | right.value)
         raise NotImplementedError()
+
     elif isinstance(expression, st.Cast):
         value = interpret_expression(ctx, expression.expression, scopes)
         return expression.dst_type(value)
+
     elif isinstance(expression, st.InstanceCreation):
         assert issubclass(expression.dst_type, ctypes.Structure)
         args = [interpret_expression(ctx, a, scopes) for a in expression.args]
         return expression.dst_type(*args)
+
     elif isinstance(expression, st.FunctionCall):
         external_function = ctx.external_functions.get(expression.name)
         args = [interpret_expression(ctx, a, scopes) for a in expression.arguments]
@@ -123,10 +134,12 @@ def interpret_expression(ctx: Context, expression: st.Expression, scopes: list[d
             return external_function(*args)
 
         return interpret_function(ctx=ctx, function_name=expression.name, args=args)
+
     elif isinstance(expression, st.Array):
         elements = [interpret_expression(ctx, e, scopes) for e in expression.elements]
         result = (ctypes.c_int32 * len(elements))(*elements)
         return result
+
     elif isinstance(expression, st.ArrayAccess):
         array = interpret_expression(ctx, expression.variable, scopes)
         index = interpret_expression(ctx, expression.index, scopes)
@@ -135,11 +148,13 @@ def interpret_expression(ctx: Context, expression: st.Expression, scopes: list[d
         assert isinstance(index, ctypes.c_int32)
 
         return array._type_(array[index.value])
+
     elif isinstance(expression, st.StructMemberAccess):
         object = interpret_expression(ctx, expression.variable, scopes)
         assert isinstance(object, ctypes.Structure)
         result_type = next(f[1] for f in object._fields_ if f[0] == expression.member_name)
         return result_type(getattr(object, expression.member_name))
+
     else:
         raise NotImplementedError(type(expression))
 
@@ -160,12 +175,17 @@ def interpret_statements(ctx: Context, statements: list[st.Statement], scopes: l
     scopes.append(dict[str, Any]())
 
     for s in statements:
-        if isinstance(s, st.VariableDeclaration):
+        if isinstance(s, st.VariableDefinition):
             if s.name in scopes[-1]:
                 raise RuntimeError(f'Variable "{s.name}" is already defined')
             value = interpret_expression(ctx, s.value_expression, scopes)
             assert type(value) is s.type, (type(value), s.type)
-            scopes[-1][s.name] = value
+            if isinstance(value, ctypes._SimpleCData):
+                scopes[-1][s.name] = type(value)(value.value)
+            elif isinstance(value, ctypes.Array):
+                scopes[-1][s.name] = type(value)(*[e for e in value])
+            else:
+                raise NotImplementedError()
         elif isinstance(s, st.Scope):
             interpret_statements(ctx, s.body, scopes)
         elif isinstance(s, st.Conditional):
@@ -182,7 +202,9 @@ def interpret_statements(ctx: Context, statements: list[st.Statement], scopes: l
 
             value = interpret_expression(ctx, s.value_expression, scopes)
             assert type(scope[s.variable_name]) is type(value)
-            scope[s.variable_name] = value
+            var = scope[s.variable_name]
+            assert isinstance(var, ctypes._SimpleCData)
+            var.value = value.value
         elif isinstance(s, st.ArrayAssignment):
             for vars in reversed(scopes):
                 if s.variable_name in vars:

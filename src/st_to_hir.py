@@ -138,10 +138,10 @@ def ast_function_to_hir(a: st.AST, function: st.DefinedFunction):
     ):
         nonlocal base_block
 
-        if isinstance(s, st.VariableDeclaration) or isinstance(s, st.VariableAssignment):
+        if isinstance(s, st.VariableDefinition) or isinstance(s, st.VariableAssignment):
             variable = None
 
-            if isinstance(s, st.VariableDeclaration):
+            if isinstance(s, st.VariableDefinition):
                 if s.name in variables:
                     raise RuntimeError(f'variable "{s.name}" is already declared')
                 variable = hir.Variable(name=s.name, tp=s.type)

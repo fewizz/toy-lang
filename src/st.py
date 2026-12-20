@@ -68,7 +68,7 @@ class InstanceCreation(Expression):
 
 
 @dataclass
-class VariableDeclaration(Statement):
+class VariableDefinition(Statement):
     type: type[ctypes._SimpleCData | ctypes._Pointer | ctypes.Array | ctypes.Structure]
     name: str
     value_expression: Expression

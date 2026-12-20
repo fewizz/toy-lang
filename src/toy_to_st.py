@@ -391,7 +391,7 @@ def try_parse_statement(cursor: SrcCursor, structs: list[st.Struct]) -> st.State
         cursor.try_skip_whitespaces()
         cursor.pop(';')
 
-        return st.VariableDeclaration(type=var_type, name=name, value_expression=expression)
+        return st.VariableDefinition(type=var_type, name=name, value_expression=expression)
 
     except ParsingException:
         cursor._pos = tmp._pos
