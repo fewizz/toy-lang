@@ -102,6 +102,9 @@ ECX = Register(OperandSize(32), 'ecx')
 RDX = Register(OperandSize(64), 'rdx')
 EDX = Register(OperandSize(32), 'edx')
 
+R8 = Register(OperandSize(64), 'r8')
+R9 = Register(OperandSize(64), 'r9')
+
 RDI = Register(OperandSize(64), 'rdi')
 RSI = Register(OperandSize(64), 'rsi')
 

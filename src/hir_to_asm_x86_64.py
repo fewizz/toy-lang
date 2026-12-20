@@ -2,7 +2,10 @@ import hir
 import ctypes
 import asm_x86_64
 import hir_format
-from asm_x86_64 import RAX, EAX, RBX, EBX, RDI, RSP, RBP, get_a, get_b, MemRef, OperandSize, Operand, Constant, Register
+from asm_x86_64 import (
+    RAX, EAX, RBX, EBX, RDI, RSP, RBP, RSI, RDX, RCX, R8, R9, get_a, get_b,
+    MemRef, OperandSize, Operand, Constant, Register
+)
 from dataclasses import dataclass
 
 
@@ -50,6 +53,35 @@ def hir_to_asm(h: hir.Hir, asm: asm_x86_64.x86_64_ASMBuilder) -> str:
         def label(bb: hir.BaseBlock):
             idx = f.base_blocks.index(bb)
             return f'.L{idx}'
+
+        def function_call(insn: hir.FunctionCall):
+            args = [literal_or_var(a) for a in insn.arguments]
+
+            if len(args) >= 1:
+                asm.mov(RDI, args[0])
+            if len(args) >= 2:
+                asm.mov(RSI, args[1])
+            if len(args) >= 3:
+                asm.mov(RDX, args[2])
+            if len(args) >= 4:
+                asm.mov(RCX, args[3])
+            if len(args) >= 5:
+                asm.mov(R8, args[4])
+            if len(args) >= 6:
+                asm.mov(R9, args[5])
+            if len(args) >= 7:
+                raise NotImplementedError()
+
+            asm.mov(RBX, RSP)
+            stack_end = stack_end_offset() + 8
+            if stack_end % 16 > 0:
+                stack_end += 16 - (stack_end % 16)
+            asm.sub(RSP, Constant(stack_end, OperandSize(64)))
+            asm.mov(RBP, RSP)
+            asm.sub(RSP, Constant(8, OperandSize(64)))
+
+            asm.call(insn.name)
+            asm.mov(RSP, RBX)
 
         def literal_or_var(e: hir.Expression) -> Register | Constant | MemRef:
             if isinstance(e, hir.UnaryOperator):
@@ -120,7 +152,8 @@ def hir_to_asm(h: hir.Hir, asm: asm_x86_64.x86_64_ASMBuilder) -> str:
                     asm.mov(MemRef(RSP, -dst_offset, OperandSize(32)), EAX)
                 elif e.op == '<':
                     asm.mov(EAX, Constant(0, OperandSize(32)))
-                    asm.cmp(left, right)
+                    asm.mov(get_b(left.size_bits()), left)
+                    asm.cmp(get_b(left.size_bits()), right)
                     asm.set_l('al')
                     asm.mov(MemRef(RSP, -dst_offset, OperandSize(32)), EAX)
                 else:
@@ -206,24 +239,9 @@ def hir_to_asm(h: hir.Hir, asm: asm_x86_64.x86_64_ASMBuilder) -> str:
 
             elif isinstance(e, hir.FunctionCall):
                 dst_offset = stack_alloc(8).rsp_offset
-                args = [literal_or_var(a) for a in e.arguments]
-                assert len(args) <= 1, len(args)
 
-                if len(args) >= 1:
-                    asm.mov(RDI, args[0])
-                if len(args) >= 2:
-                    raise NotImplementedError()
+                function_call(e)
 
-                asm.mov(RBX, RSP)
-                stack_end = stack_end_offset() + 8
-                if stack_end % 16 > 0:
-                    stack_end += 16 - (stack_end % 16)
-                asm.sub(RSP, Constant(stack_end, OperandSize(64)))
-                asm.mov(RBP, RSP)
-                asm.sub(RSP, Constant(16, OperandSize(64)))
-
-                asm.call(e.name)
-                asm.mov(RSP, RBX)
                 bits = ctypes.sizeof(e.return_tp)*8
                 result = MemRef(RSP, -dst_offset, OperandSize(bits))
                 asm.mov(result, get_a(bits))
@@ -306,18 +324,7 @@ def hir_to_asm(h: hir.Hir, asm: asm_x86_64.x86_64_ASMBuilder) -> str:
                     asm.mov(bx, value_opnd)
                     asm.mov(MemRef(RAX, 0, OperandSize(element_size_bits)), bx)
                 elif isinstance(insn, hir.FunctionCall):
-                    args = [literal_or_var(a) for a in insn.arguments]
-                    assert len(args) == 1
-                    asm.mov(RDI, args[0])
-
-                    asm.mov(RBX, RSP)
-                    stack_end = stack_end_offset()
-                    if stack_end % 16 > 0:
-                        stack_end += 16 - (stack_end % 16)
-                    asm.sub(RSP, Constant(stack_end, OperandSize(64)))
-
-                    asm.call(insn.name)
-                    asm.mov(RSP, RBX)
+                    function_call(insn)
                 else:
                     raise NotImplementedError(type(insn))
 
