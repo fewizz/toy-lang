@@ -5,20 +5,35 @@ extern i32s glfwInitHint(i32s hint, i32s value);
 extern i64u glfwCreateWindow(i32s w, i32s h, i8u* title, i64u monitor, i64u share);
 extern i32s glfwWindowShouldClose(i64u window);
 extern i32s glfwPollEvents();
+extern i32s glfwWindowHint(i32s hint, i32s value);
+extern i32s glfwMakeContextCurrent(i64u window);
+extern i32s glfwSwapBuffers(i64u window);
 
+
+// void glClearColor(GLfloat red, GLfloat green, GLfloat blue, GLfloat alpha);
 
 i32s main() {
     glfwInitHint(0x00050003 /* GLFW_PLATFORM */, 0x00060004 /* GLFW_PLATFORM_X11 */);
 
-    if (glfwInit() != 1) {
+    if glfwInit() != 1 {
         puts("couldn't init glfw"c);
         return -1;
     }
     puts("ok"c);
 
+    glfwWindowHint(0x00022002 /* GLFW_CONTEXT_VERSION_MAJOR */, 3);
+    glfwWindowHint(0x00022003 /* GLFW_CONTEXT_VERSION_MINOR */, 3);
+    glfwWindowHint(0x00022008 /* GLFW_OPENGL_PROFILE*/, 0x00032002 /* GLFW_OPENGL_COMPAT_PROFILE */);
+
     i64u window = glfwCreateWindow(640, 480, "Hi"c, 0i64u, 0i64u);
 
-    while (glfwWindowShouldClose(window) == 0) {
+    glfwMakeContextCurrent(window);
+
+    while glfwWindowShouldClose(window) == 0 {
+
+        // glClear(GL_COLOR_BUFFER_BIT);
+
+        glfwSwapBuffers(window);
         glfwPollEvents();
     }
 

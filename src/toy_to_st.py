@@ -335,10 +335,8 @@ def try_parse_statement(cursor: SrcCursor, structs: list[st.Struct]) -> st.State
 
     if cursor.try_pop('if'):
         try_skip_spaces_or_comments(cursor)
-        cursor.pop('(')
         expression = try_parse_expression(cursor, structs)
         try_skip_spaces_or_comments(cursor)
-        cursor.pop(')')
 
         true_body = try_parse_statements_body(cursor, structs)
 
@@ -353,10 +351,8 @@ def try_parse_statement(cursor: SrcCursor, structs: list[st.Struct]) -> st.State
 
     if cursor.try_pop('while'):
         try_skip_spaces_or_comments(cursor)
-        cursor.pop('(')
         expression = try_parse_expression(cursor, structs)
         try_skip_spaces_or_comments(cursor)
-        cursor.pop(')')
 
         body = try_parse_statements_body(cursor, structs)
 
@@ -374,18 +370,11 @@ def try_parse_statement(cursor: SrcCursor, structs: list[st.Struct]) -> st.State
         body = try_parse_statements_body(cursor, structs)
         try_skip_spaces_or_comments(cursor)
 
-        id = cursor.pop_identifier()
-        assert id == 'while'
+        cursor.pop('while')
         try_skip_spaces_or_comments(cursor)
-        cursor.pop('(')
         expression = try_parse_expression(cursor, structs)
-
-        try_skip_spaces_or_comments(cursor)
-        cursor.pop(')')
-
         try_skip_spaces_or_comments(cursor)
         cursor.pop(';')
-
         return st.DoWhileLoop(body=body, expression=expression)
 
     if cursor.try_pop('break'):
@@ -445,7 +434,6 @@ def try_parse_statement(cursor: SrcCursor, structs: list[st.Struct]) -> st.State
 
                 try_skip_spaces_or_comments(cursor)
                 cursor.pop(';')
-
                 return st.VariableDefinition(type=var_type, name=name, value_expression=expression)
 
     except ParsingException:
