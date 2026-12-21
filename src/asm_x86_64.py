@@ -105,6 +105,11 @@ EDX = Register(OperandSize(32), 'edx')
 R8 = Register(OperandSize(64), 'r8')
 R9 = Register(OperandSize(64), 'r9')
 
+XMM0 = Register(OperandSize(64), 'xmm0')
+XMM1 = Register(OperandSize(64), 'xmm1')
+XMM2 = Register(OperandSize(64), 'xmm2')
+XMM3 = Register(OperandSize(64), 'xmm3')
+
 RDI = Register(OperandSize(64), 'rdi')
 RSI = Register(OperandSize(64), 'rsi')
 
@@ -193,6 +198,10 @@ class x86_64_ASMBuilder(ABC):
 
     @abstractmethod
     def mov(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef):
+        raise NotImplementedError()
+
+    @abstractmethod
+    def movd(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef):
         raise NotImplementedError()
 
     @abstractmethod

@@ -3,7 +3,7 @@ import ctypes
 import asm_x86_64
 import hir_format
 from asm_x86_64 import (
-    RAX, EAX, RBX, EBX, RDI, RSP, RBP, RSI, RDX, RCX, R8, R9, get_a, get_b,
+    RAX, EAX, RBX, EBX, RDI, RSP, RBP, RSI, RDX, RCX, XMM0, XMM1, XMM2, XMM3, R8, R9, get_a, get_b,
     MemRef, OperandSize, Operand, Constant, Register
 )
 from dataclasses import dataclass
@@ -55,21 +55,51 @@ def hir_to_asm(h: hir.Hir, asm: asm_x86_64.x86_64_ASMBuilder) -> str:
             return f'.L{idx}'
 
         def function_call(insn: hir.FunctionCall):
-            args = [literal_or_var(a) for a in insn.arguments]
+            integer_args = list[Register | Constant | MemRef]()
+            float_args = list[MemRef | Register]()
 
-            if len(args) >= 1:
-                asm.mov(RDI, args[0])
-            if len(args) >= 2:
-                asm.mov(RSI, args[1])
-            if len(args) >= 3:
-                asm.mov(RDX, args[2])
-            if len(args) >= 4:
-                asm.mov(RCX, args[3])
-            if len(args) >= 5:
-                asm.mov(R8, args[4])
-            if len(args) >= 6:
-                asm.mov(R9, args[5])
-            if len(args) >= 7:
+            for arg in insn.arguments:
+                arg_type = arg.result_type()
+                asm_arg = literal_or_var(arg)
+                if arg_type in (
+                    ctypes.c_int64, ctypes.c_int32, ctypes.c_int16, ctypes.c_int8,
+                    ctypes.c_uint64, ctypes.c_uint32, ctypes.c_uint16, ctypes.c_uint8
+                ) or issubclass(arg_type, ctypes._Pointer | ctypes.Array):
+                    integer_args.append(asm_arg)
+                elif arg_type in (ctypes.c_float,):
+                    if isinstance(asm_arg, Constant):
+                        offset = stack_alloc(4).rsp_offset
+                        new_asm_arg = MemRef(RSP, -offset, OperandSize(32))
+                        asm.mov(new_asm_arg, asm_arg)
+                        asm_arg = new_asm_arg
+                    float_args.append(asm_arg)
+                else:
+                    raise NotImplementedError(arg_type)
+
+            if len(integer_args) >= 1:
+                asm.mov(RDI, integer_args[0])
+            if len(integer_args) >= 2:
+                asm.mov(RSI, integer_args[1])
+            if len(integer_args) >= 3:
+                asm.mov(RDX, integer_args[2])
+            if len(integer_args) >= 4:
+                asm.mov(RCX, integer_args[3])
+            if len(integer_args) >= 5:
+                asm.mov(R8, integer_args[4])
+            if len(integer_args) >= 6:
+                asm.mov(R9, integer_args[5])
+            if len(integer_args) >= 7:
+                raise NotImplementedError()
+
+            if len(float_args) >= 1:
+                asm.movd(XMM0, float_args[0])
+            if len(float_args) >= 2:
+                asm.movd(XMM1, float_args[1])
+            if len(float_args) >= 3:
+                asm.movd(XMM2, float_args[2])
+            if len(float_args) >= 4:
+                asm.movd(XMM3, float_args[3])
+            if len(float_args) >= 5:
                 raise NotImplementedError()
 
             asm.mov(RBX, RSP)
@@ -193,7 +223,13 @@ def hir_to_asm(h: hir.Hir, asm: asm_x86_64.x86_64_ASMBuilder) -> str:
                 return result
 
             elif isinstance(e, hir.Literal):
-                return Constant(e.value.value, OperandSize(ctypes.sizeof(e.value)*8))
+                value = e.value.value
+                if isinstance(value, float):
+                    assert isinstance(e.value, ctypes.c_float)
+                    ptr = ctypes.cast(ctypes.pointer(e.value), ctypes.POINTER(ctypes.c_uint32))
+                    value = ptr.contents.value
+                assert isinstance(value, int), type(value)
+                return Constant(value, OperandSize(ctypes.sizeof(e.value)*8))
 
             elif isinstance(e, hir.Variable):
                 alloc_info = alloc_info_by_var[e.name]

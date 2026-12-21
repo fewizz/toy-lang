@@ -130,32 +130,45 @@ def try_parse_number(cursor: SrcCursor) -> ctypes._SimpleCData | None:
                 raise ParsingException('Expected digits')
             else:
                 return None
+        if cursor.try_pop('.'):
+            digits += '.' + cursor.try_pop_while(lambda char: char in string.digits)
+
         base = 10
 
-    value = int(digits, base=base)
-    if minus_sign:
-        value = -value
-
-    if cursor.try_pop('i64s'):
-        type = ctypes.c_int64
-    elif cursor.try_pop('i64u'):
-        type = ctypes.c_uint64
-    elif cursor.try_pop('i32s'):
-        type = ctypes.c_int32
-    elif cursor.try_pop('i32u'):
-        type = ctypes.c_uint32
-    elif cursor.try_pop('i16s'):
-        type = ctypes.c_int16
-    elif cursor.try_pop('i16u'):
-        type = ctypes.c_uint16
-    elif cursor.try_pop('i8s'):
-        type = ctypes.c_int8
-    elif cursor.try_pop('i8u'):
-        type = ctypes.c_uint8
+    if '.' not in digits:
+        value = int(digits, base=base)
+        if minus_sign:
+            value = -value
+        if cursor.try_pop('i64s'):
+            type = ctypes.c_int64
+        elif cursor.try_pop('i64u'):
+            type = ctypes.c_uint64
+        elif cursor.try_pop('i32s'):
+            type = ctypes.c_int32
+        elif cursor.try_pop('i32u'):
+            type = ctypes.c_uint32
+        elif cursor.try_pop('i16s'):
+            type = ctypes.c_int16
+        elif cursor.try_pop('i16u'):
+            type = ctypes.c_uint16
+        elif cursor.try_pop('i8s'):
+            type = ctypes.c_int8
+        elif cursor.try_pop('i8u'):
+            type = ctypes.c_uint8
+        else:
+            type = ctypes.c_int32
+        return type(value)
     else:
-        type = ctypes.c_int32
-
-    return type(value)
+        value = float(digits)
+        if minus_sign:
+            value = -value
+        if cursor.try_pop('f32'):
+            type = ctypes.c_float
+        elif cursor.try_pop('f64'):
+            type = ctypes.c_float
+        else:
+            type = ctypes.c_float
+        return type(value)
 
 
 def parse_simple_type(
@@ -181,6 +194,11 @@ def parse_simple_type(
         return ctypes.c_uint8
     if type == 'i8s':
         return ctypes.c_int8
+
+    if type == 'f32':
+        return ctypes.c_float
+    if type == 'f64':
+        return ctypes.c_double
 
     struct = next((s for s in structs if s.name == type), None)
     if struct:

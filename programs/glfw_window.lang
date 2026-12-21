@@ -9,8 +9,9 @@ extern i32s glfwWindowHint(i32s hint, i32s value);
 extern i32s glfwMakeContextCurrent(i64u window);
 extern i32s glfwSwapBuffers(i64u window);
 
+extern i32s glClearColor(f32 red, f32 green, f32 blue, f32 alpha);
+extern i32s glClear(i32s buffer);
 
-// void glClearColor(GLfloat red, GLfloat green, GLfloat blue, GLfloat alpha);
 
 i32s main() {
     glfwInitHint(0x00050003 /* GLFW_PLATFORM */, 0x00060004 /* GLFW_PLATFORM_X11 */);
@@ -29,9 +30,11 @@ i32s main() {
 
     glfwMakeContextCurrent(window);
 
+    glClearColor(1.0, 0.5, 0.5, 1.0);
+
     while glfwWindowShouldClose(window) == 0 {
 
-        // glClear(GL_COLOR_BUFFER_BIT);
+        glClear(0x00004000 /* GL_COLOR_BUFFER_BIT */);
 
         glfwSwapBuffers(window);
         glfwPollEvents();

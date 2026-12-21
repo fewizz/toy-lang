@@ -91,6 +91,13 @@ class x86_64_ASMBuilderNASM(x86_64_ASMBuilder):
         self._current_function.append(f'  mov {a_str}, {b_str}')
 
     @override
+    def movd(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef):
+        assert self._current_function is not None
+        a_str = a.to_asm()
+        b_str = b.to_asm()
+        self._current_function.append(f'  movd {a_str}, {b_str}')
+
+    @override
     def movsx(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef):
         assert self._current_function is not None
         a_str = a.to_asm()
