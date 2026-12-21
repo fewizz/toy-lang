@@ -6,28 +6,6 @@ from contextlib import contextmanager
 from typing import Callable
 
 
-def parse_ast(src: str):
-    functions = list[st.DefinedFunction | st.ExternalFunction]()
-    structs = list[st.Struct]()
-
-    cursor = SrcCursor(_src=src)
-
-    while True:
-        cursor.try_skip_whitespaces()
-        if cursor.done():
-            break
-
-        try:
-            with cursor.reset_on_exception():
-                function = try_parse_function(cursor, structs)
-                functions.append(function)
-        except ParsingException:
-            struct = try_parse_struct(cursor, structs)
-            structs.append(struct)
-
-    return st.AST(functions=functions, structs=structs)
-
-
 class ParsingException(Exception):
     ...
 
@@ -82,13 +60,6 @@ class SrcCursor():
             self._pos += 1
         return result
 
-    def try_skip_whitespaces(self):
-        return self.try_pop_while(lambda char: char in string.whitespace)
-
-    def skip_whitespaces(self):
-        if not self.try_skip_whitespaces():
-            raise ParsingException()
-
     def pop_identifier(self):
         if not (identifier := self.try_pop_while(lambda char: char in string.ascii_letters + string.digits + '_')):
             raise ParsingException(f'Expected identifier, got "{''.join(self._src[self._pos:][:15])}..."')
@@ -104,328 +75,42 @@ class SrcCursor():
             raise
 
 
-def try_parse_expression(cursor: SrcCursor, structs: list[st.Struct]) -> st.Expression:
-    cursor.try_skip_whitespaces()
+def try_skip_spaces_or_comments(cursor: SrcCursor):
+    def try_skip_multi_comment():
+        if cursor.try_pop('/*'):
+            prev_char = None
 
-    if cursor.try_pop('('):
-        try:
-            with cursor.reset_on_exception():
-                dst_type = try_parse_type(cursor, structs)
-        except UnknownTypeException:
-            ...
-        else:
-            cursor.try_skip_whitespaces()
-            cursor.pop(')')
-            expression = try_parse_expression(cursor, structs)
-            return st.Cast(expression, dst_type=dst_type)
+            def on_char(char: str):
+                nonlocal prev_char
+                result = not (prev_char == '*' and char == '/')
+                prev_char = char
+                return result
 
-        expression = try_parse_expression(cursor, structs)
-        cursor.try_skip_whitespaces()
-        cursor.pop(')')
-        return expression
+            cursor.try_pop_while(on_char)
+            cursor.pop('/')
 
-    if cursor.try_pop('"'):
+    def try_skip_line_comment():
+        if cursor.try_pop('//'):
+            cursor.try_pop_while(lambda char: char != '\n')
+            cursor.pop('\n')
 
-        prev_char = None
+    def try_skip_whitespaces():
+        return cursor.try_pop_while(lambda char: char in string.whitespace)
 
-        def on_char(char: str):
-            nonlocal prev_char
-            result = not (char == '"' and prev_char != '\\')
-            prev_char = char
-            return result
-
-        string = cursor.try_pop_while(on_char)
-
-        cursor.pop('"')
-
-        str_bytes = bytes(string.encode('utf-8')) + b'\0'
-        cursor.pop('c')
-        return st.CStringLiteral(str_bytes)
-
-    dereference = bool(cursor.try_pop('*'))
-    pointer = not dereference and bool(cursor.try_pop('&'))
-
-    if (number := try_parse_number(cursor)) is not None:
-        expression = st.NumericLiteral(number)
-    elif cursor.try_pop('['):
-        elements = list[st.Expression]()
-
-        cursor.try_skip_whitespaces()
-
-        while not cursor.try_pop(']'):
-            if elements:
-                cursor.pop(',')
-                cursor.try_skip_whitespaces()
-
-            exp = try_parse_expression(cursor, structs)
-            elements.append(exp)
-            cursor.try_skip_whitespaces()
-
-        expression = st.Array(elements=tuple(elements))
-    else:
-        id = cursor.pop_identifier()
-        if cursor.try_pop('('):
-            args = list[st.Expression]()
-            cursor.try_skip_whitespaces()
-            while not cursor.try_pop(')'):
-                if args:
-                    cursor.pop(',')
-                    cursor.try_skip_whitespaces()
-
-                exp = try_parse_expression(cursor, structs)
-                args.append(exp)
-                cursor.try_skip_whitespaces()
-
-            struct = next((s for s in structs), None)
-            if struct:
-                expression = st.InstanceCreation(args=args, dst_type=struct.ctypes_type)
-            else:
-                expression = st.FunctionCall(name=id, arguments=tuple(args))
-        else:
-            expression = st.VariableReference(name=id)
-            if dereference:
-                expression = st.PointerDereference(variable_name=expression.name)
-            elif pointer:
-                expression = st.VariablePointer(variable_name=expression.name)
-
-    cursor.try_skip_whitespaces()
+    result = False
 
     while True:
-        if cursor.try_pop('['):
-            cursor.try_skip_whitespaces()
-            index = try_parse_expression(cursor, structs)
-            cursor.try_skip_whitespaces()
-            cursor.pop(']')
-            expression = st.ArrayAccess(expression, index)
-            cursor.try_skip_whitespaces()
-        elif cursor.try_pop('.'):
-            cursor.try_skip_whitespaces()
-            member_name = cursor.pop_identifier()
-            cursor.try_skip_whitespaces()
-            expression = st.StructMemberAccess(variable=expression, member_name=member_name)
-        else:
-            break
-
-    op = (
-        cursor.try_pop('==') or cursor.try_pop('!=') or cursor.try_pop('>>') or cursor.try_pop('<<') or
-        cursor.try_pop('+') or cursor.try_pop('-') or cursor.try_pop('*') or cursor.try_pop('/') or
-        cursor.try_pop('>') or cursor.try_pop('<') or cursor.try_pop('&') or cursor.try_pop('|')
-    )
-
-    if op:
-        cursor.try_skip_whitespaces()
-        right = try_parse_expression(cursor, structs)
-        expression = st.BinaryOp(left=expression, right=right, op=op)
-
-    return expression
-
-
-def try_parse_statement(cursor: SrcCursor, structs: list[st.Struct]) -> st.Statement:
-    cursor.try_skip_whitespaces()
-
-    if cursor.starts_with('{'):
-        body = try_parse_statements_body(cursor, structs)
-        return st.Scope(body=body)
-
-    if cursor.try_pop('if'):
-        cursor.try_skip_whitespaces()
-        cursor.pop('(')
-        expression = try_parse_expression(cursor, structs)
-        cursor.try_skip_whitespaces()
-        cursor.pop(')')
-
-        true_body = try_parse_statements_body(cursor, structs)
-
-        cursor.try_skip_whitespaces()
-
-        if cursor.try_pop('else'):
-            false_body = try_parse_statements_body(cursor, structs)
-        else:
-            false_body = []
-
-        return st.Conditional(expression=expression, true_body=true_body, false_body=false_body)
-
-    if cursor.try_pop('while'):
-        cursor.try_skip_whitespaces()
-        cursor.pop('(')
-        expression = try_parse_expression(cursor, structs)
-        cursor.try_skip_whitespaces()
-        cursor.pop(')')
-
-        body = try_parse_statements_body(cursor, structs)
-
-        cursor.try_skip_whitespaces()
-
-        if cursor.try_pop('else'):
-            false_body = try_parse_statements_body(cursor, structs)
-        else:
-            false_body = []
-
-        return st.WhileLoop(expression=expression, body=body, false_body=false_body)
-
-    if cursor.try_pop('do'):
-        cursor.try_skip_whitespaces()
-        body = try_parse_statements_body(cursor, structs)
-        cursor.try_skip_whitespaces()
-
-        id = cursor.pop_identifier()
-        assert id == 'while'
-        cursor.try_skip_whitespaces()
-        cursor.pop('(')
-        expression = try_parse_expression(cursor, structs)
-
-        cursor.try_skip_whitespaces()
-        cursor.pop(')')
-
-        cursor.try_skip_whitespaces()
-        cursor.pop(';')
-
-        return st.DoWhileLoop(body=body, expression=expression)
-
-    if cursor.try_pop('break'):
-        cursor.try_skip_whitespaces()
-        cursor.pop(';')
-        return st.LoopBreak()
-
-    if cursor.try_pop('continue'):
-        cursor.try_skip_whitespaces()
-        cursor.pop(';')
-        return st.LoopContinue()
-
-    if cursor.try_pop('return'):
-        cursor.try_skip_whitespaces()
-        expression = try_parse_expression(cursor, structs)
-        cursor.try_skip_whitespaces()
-        cursor.pop(';')
-        return st.Return(expression=expression)
-
-    try:
-        with cursor.reset_on_exception():
-            try:
-                with cursor.reset_on_exception():
-                    function_name = cursor.pop_identifier()
-                    cursor.try_skip_whitespaces()
-
-                    cursor.pop('(')
-                    cursor.try_skip_whitespaces()
-                    args = list[st.Expression]()
-                    while not cursor.try_pop(')'):
-                        cursor.try_skip_whitespaces()
-
-                        if args:
-                            cursor.pop(',')
-                            cursor.try_skip_whitespaces()
-
-                        exp = try_parse_expression(cursor, structs)
-                        args.append(exp)
-                        cursor.try_skip_whitespaces()
-
-                    cursor.try_skip_whitespaces()
-                    cursor.pop(';')
-                    return st.FunctionCall(name=function_name, arguments=tuple(args))
-
-            except ParsingException:
-                try:
-                    var_type = try_parse_type(cursor, structs)
-                except UnknownTypeException as e:
-                    raise ParsingException from e
-
-                cursor.try_skip_whitespaces()
-                name = cursor.pop_identifier()
-                cursor.try_skip_whitespaces()
-                cursor.pop('=')
-                cursor.try_skip_whitespaces()
-                expression = try_parse_expression(cursor, structs)
-
-                cursor.try_skip_whitespaces()
-                cursor.pop(';')
-
-                return st.VariableDefinition(type=var_type, name=name, value_expression=expression)
-
-    except ParsingException:
-        result = try_parse_expression(cursor, structs)
-        cursor.try_skip_whitespaces()
-
-        if cursor.try_pop('='):
-            assert isinstance(
-                result,
-                st.VariableReference | st.ArrayAccess | st.PointerDereference | st.StructMemberAccess
-            ), type(result)
-
-            cursor.try_skip_whitespaces()
-            value_expression = try_parse_expression(cursor, structs)
-
-            result = st.Assignment(dst_expression=result, value_expression=value_expression)
-
-        cursor.pop(';')
-        return result
-
-
-def try_parse_statements_body(cursor: SrcCursor, structs: list[st.Struct]) -> list[st.Statement]:
-    cursor.try_skip_whitespaces()
-    cursor.pop('{')
-
-    cursor.try_skip_whitespaces()
-
-    body = list[st.Statement]()
-    while not cursor.try_pop('}'):
-        statement = try_parse_statement(cursor, structs)
-        body.append(statement)
-        cursor.try_skip_whitespaces()
-
-    return body
-
-
-def parse_simple_type(
-    type: str,
-    structs: list[st.Struct]
-) -> type[ctypes._SimpleCData | ctypes._Pointer | ctypes.Structure]:
-    if type == 'i64u':
-        return ctypes.c_uint64
-    if type == 'i64s':
-        return ctypes.c_int64
-
-    if type == 'i32u':
-        return ctypes.c_uint32
-    if type == 'i32s':
-        return ctypes.c_int32
-
-    if type == 'i16u':
-        return ctypes.c_uint16
-    if type == 'i16s':
-        return ctypes.c_int16
-
-    if type == 'i8u':
-        return ctypes.c_uint8
-    if type == 'i8s':
-        return ctypes.c_int8
-
-    struct = next((s for s in structs if s.name == type), None)
-    if struct:
-        return struct.ctypes_type
-
-    raise UnknownTypeException(type)
-
-
-def try_parse_type(
-    cursor: SrcCursor,
-    structs: list[st.Struct]
-) -> type[ctypes._SimpleCData | ctypes._Pointer | ctypes.Array | ctypes.Structure]:
-    size = None
-    result = parse_simple_type(cursor.pop_identifier(), structs)
-
-    if cursor.try_pop('['):
-        cursor.try_skip_whitespaces()
-        size = try_parse_number(cursor)
-        assert size
-        cursor.try_skip_whitespaces()
-        cursor.pop(']')
-        result = result * size.value
-
-    if cursor.try_pop('*'):
-        result = ctypes.POINTER(result)
-
+        result |= len(try_skip_whitespaces()) > 0
+        if try_skip_multi_comment() or try_skip_line_comment():
+            result = True
+            continue
+        break
     return result
+
+
+def skip_spaces_or_comments(cursor: SrcCursor):
+    if not try_skip_spaces_or_comments(cursor):
+        raise ParsingException('Couldn\'t skip spaces or comments')
 
 
 def try_parse_number(cursor: SrcCursor) -> ctypes._SimpleCData | None:
@@ -473,13 +158,337 @@ def try_parse_number(cursor: SrcCursor) -> ctypes._SimpleCData | None:
     return type(value)
 
 
+def parse_simple_type(
+    type: str,
+    structs: list[st.Struct]
+) -> type[ctypes._SimpleCData | ctypes._Pointer | ctypes.Structure]:
+    if type == 'i64u':
+        return ctypes.c_uint64
+    if type == 'i64s':
+        return ctypes.c_int64
+
+    if type == 'i32u':
+        return ctypes.c_uint32
+    if type == 'i32s':
+        return ctypes.c_int32
+
+    if type == 'i16u':
+        return ctypes.c_uint16
+    if type == 'i16s':
+        return ctypes.c_int16
+
+    if type == 'i8u':
+        return ctypes.c_uint8
+    if type == 'i8s':
+        return ctypes.c_int8
+
+    struct = next((s for s in structs if s.name == type), None)
+    if struct:
+        return struct.ctypes_type
+
+    raise UnknownTypeException(type)
+
+
+def try_parse_type(
+    cursor: SrcCursor,
+    structs: list[st.Struct]
+) -> type[ctypes._SimpleCData | ctypes._Pointer | ctypes.Array | ctypes.Structure]:
+    size = None
+    result = parse_simple_type(cursor.pop_identifier(), structs)
+
+    if cursor.try_pop('['):
+        try_skip_spaces_or_comments(cursor)
+        size = try_parse_number(cursor)
+        assert size
+        try_skip_spaces_or_comments(cursor)
+        cursor.pop(']')
+        result = result * size.value
+
+    if cursor.try_pop('*'):
+        result = ctypes.POINTER(result)
+
+    return result
+
+
+def try_parse_expression(cursor: SrcCursor, structs: list[st.Struct]) -> st.Expression:
+    try_skip_spaces_or_comments(cursor)
+
+    if cursor.try_pop('('):
+        try:
+            with cursor.reset_on_exception():
+                dst_type = try_parse_type(cursor, structs)
+        except UnknownTypeException:
+            ...
+        else:
+            try_skip_spaces_or_comments(cursor)
+            cursor.pop(')')
+            expression = try_parse_expression(cursor, structs)
+            return st.Cast(expression, dst_type=dst_type)
+
+        expression = try_parse_expression(cursor, structs)
+        try_skip_spaces_or_comments(cursor)
+        cursor.pop(')')
+        return expression
+
+    if cursor.try_pop('"'):
+
+        prev_char = None
+
+        def on_char(char: str):
+            nonlocal prev_char
+            result = not (char == '"' and prev_char != '\\')
+            prev_char = char
+            return result
+
+        string = cursor.try_pop_while(on_char)
+
+        cursor.pop('"')
+
+        str_bytes = bytes(string.encode('utf-8')) + b'\0'
+        cursor.pop('c')
+        return st.CStringLiteral(str_bytes)
+
+    dereference = bool(cursor.try_pop('*'))
+    pointer = not dereference and bool(cursor.try_pop('&'))
+
+    if (number := try_parse_number(cursor)) is not None:
+        expression = st.NumericLiteral(number)
+    elif cursor.try_pop('['):
+        elements = list[st.Expression]()
+
+        try_skip_spaces_or_comments(cursor)
+
+        while not cursor.try_pop(']'):
+            if elements:
+                cursor.pop(',')
+                try_skip_spaces_or_comments(cursor)
+
+            exp = try_parse_expression(cursor, structs)
+            elements.append(exp)
+            try_skip_spaces_or_comments(cursor)
+
+        expression = st.Array(elements=tuple(elements))
+    else:
+        id = cursor.pop_identifier()
+        if cursor.try_pop('('):
+            args = list[st.Expression]()
+            try_skip_spaces_or_comments(cursor)
+            while not cursor.try_pop(')'):
+                if args:
+                    cursor.pop(',')
+                    try_skip_spaces_or_comments(cursor)
+
+                exp = try_parse_expression(cursor, structs)
+                args.append(exp)
+                try_skip_spaces_or_comments(cursor)
+
+            struct = next((s for s in structs), None)
+            if struct:
+                expression = st.InstanceCreation(args=args, dst_type=struct.ctypes_type)
+            else:
+                expression = st.FunctionCall(name=id, arguments=tuple(args))
+        else:
+            expression = st.VariableReference(name=id)
+            if dereference:
+                expression = st.PointerDereference(variable_name=expression.name)
+            elif pointer:
+                expression = st.VariablePointer(variable_name=expression.name)
+
+    try_skip_spaces_or_comments(cursor)
+
+    while True:
+        if cursor.try_pop('['):
+            try_skip_spaces_or_comments(cursor)
+            index = try_parse_expression(cursor, structs)
+            try_skip_spaces_or_comments(cursor)
+            cursor.pop(']')
+            expression = st.ArrayAccess(expression, index)
+            try_skip_spaces_or_comments(cursor)
+        elif cursor.try_pop('.'):
+            try_skip_spaces_or_comments(cursor)
+            member_name = cursor.pop_identifier()
+            try_skip_spaces_or_comments(cursor)
+            expression = st.StructMemberAccess(variable=expression, member_name=member_name)
+        else:
+            break
+
+    op = (
+        cursor.try_pop('==') or cursor.try_pop('!=') or cursor.try_pop('>>') or cursor.try_pop('<<') or
+        cursor.try_pop('+') or cursor.try_pop('-') or cursor.try_pop('*') or cursor.try_pop('/') or
+        cursor.try_pop('>') or cursor.try_pop('<') or cursor.try_pop('&') or cursor.try_pop('|')
+    )
+
+    if op:
+        try_skip_spaces_or_comments(cursor)
+        right = try_parse_expression(cursor, structs)
+        expression = st.BinaryOp(left=expression, right=right, op=op)
+
+    return expression
+
+
+def try_parse_statement(cursor: SrcCursor, structs: list[st.Struct]) -> st.Statement:
+    try_skip_spaces_or_comments(cursor)
+
+    if cursor.starts_with('{'):
+        body = try_parse_statements_body(cursor, structs)
+        return st.Scope(body=body)
+
+    if cursor.try_pop('if'):
+        try_skip_spaces_or_comments(cursor)
+        cursor.pop('(')
+        expression = try_parse_expression(cursor, structs)
+        try_skip_spaces_or_comments(cursor)
+        cursor.pop(')')
+
+        true_body = try_parse_statements_body(cursor, structs)
+
+        try_skip_spaces_or_comments(cursor)
+
+        if cursor.try_pop('else'):
+            false_body = try_parse_statements_body(cursor, structs)
+        else:
+            false_body = []
+
+        return st.Conditional(expression=expression, true_body=true_body, false_body=false_body)
+
+    if cursor.try_pop('while'):
+        try_skip_spaces_or_comments(cursor)
+        cursor.pop('(')
+        expression = try_parse_expression(cursor, structs)
+        try_skip_spaces_or_comments(cursor)
+        cursor.pop(')')
+
+        body = try_parse_statements_body(cursor, structs)
+
+        try_skip_spaces_or_comments(cursor)
+
+        if cursor.try_pop('else'):
+            false_body = try_parse_statements_body(cursor, structs)
+        else:
+            false_body = []
+
+        return st.WhileLoop(expression=expression, body=body, false_body=false_body)
+
+    if cursor.try_pop('do'):
+        try_skip_spaces_or_comments(cursor)
+        body = try_parse_statements_body(cursor, structs)
+        try_skip_spaces_or_comments(cursor)
+
+        id = cursor.pop_identifier()
+        assert id == 'while'
+        try_skip_spaces_or_comments(cursor)
+        cursor.pop('(')
+        expression = try_parse_expression(cursor, structs)
+
+        try_skip_spaces_or_comments(cursor)
+        cursor.pop(')')
+
+        try_skip_spaces_or_comments(cursor)
+        cursor.pop(';')
+
+        return st.DoWhileLoop(body=body, expression=expression)
+
+    if cursor.try_pop('break'):
+        try_skip_spaces_or_comments(cursor)
+        cursor.pop(';')
+        return st.LoopBreak()
+
+    if cursor.try_pop('continue'):
+        try_skip_spaces_or_comments(cursor)
+        cursor.pop(';')
+        return st.LoopContinue()
+
+    if cursor.try_pop('return'):
+        try_skip_spaces_or_comments(cursor)
+        expression = try_parse_expression(cursor, structs)
+        try_skip_spaces_or_comments(cursor)
+        cursor.pop(';')
+        return st.Return(expression=expression)
+
+    try:
+        with cursor.reset_on_exception():
+            try:
+                with cursor.reset_on_exception():
+                    function_name = cursor.pop_identifier()
+                    try_skip_spaces_or_comments(cursor)
+
+                    cursor.pop('(')
+                    try_skip_spaces_or_comments(cursor)
+                    args = list[st.Expression]()
+                    while not cursor.try_pop(')'):
+                        try_skip_spaces_or_comments(cursor)
+
+                        if args:
+                            cursor.pop(',')
+                            try_skip_spaces_or_comments(cursor)
+
+                        exp = try_parse_expression(cursor, structs)
+                        args.append(exp)
+                        try_skip_spaces_or_comments(cursor)
+
+                    try_skip_spaces_or_comments(cursor)
+                    cursor.pop(';')
+                    return st.FunctionCall(name=function_name, arguments=tuple(args))
+
+            except ParsingException:
+                try:
+                    var_type = try_parse_type(cursor, structs)
+                except UnknownTypeException as e:
+                    raise ParsingException from e
+
+                try_skip_spaces_or_comments(cursor)
+                name = cursor.pop_identifier()
+                try_skip_spaces_or_comments(cursor)
+                cursor.pop('=')
+                try_skip_spaces_or_comments(cursor)
+                expression = try_parse_expression(cursor, structs)
+
+                try_skip_spaces_or_comments(cursor)
+                cursor.pop(';')
+
+                return st.VariableDefinition(type=var_type, name=name, value_expression=expression)
+
+    except ParsingException:
+        result = try_parse_expression(cursor, structs)
+        try_skip_spaces_or_comments(cursor)
+
+        if cursor.try_pop('='):
+            assert isinstance(
+                result,
+                st.VariableReference | st.ArrayAccess | st.PointerDereference | st.StructMemberAccess
+            ), type(result)
+
+            try_skip_spaces_or_comments(cursor)
+            value_expression = try_parse_expression(cursor, structs)
+
+            result = st.Assignment(dst_expression=result, value_expression=value_expression)
+
+        cursor.pop(';')
+        return result
+
+
+def try_parse_statements_body(cursor: SrcCursor, structs: list[st.Struct]) -> list[st.Statement]:
+    try_skip_spaces_or_comments(cursor)
+    cursor.pop('{')
+
+    try_skip_spaces_or_comments(cursor)
+
+    body = list[st.Statement]()
+    while not cursor.try_pop('}'):
+        statement = try_parse_statement(cursor, structs)
+        body.append(statement)
+        try_skip_spaces_or_comments(cursor)
+
+    return body
+
+
 def try_parse_function(cursor: SrcCursor, structs: list[st.Struct]):
-    cursor.try_skip_whitespaces()
+    try_skip_spaces_or_comments(cursor)
 
     external = False
     if cursor.try_pop('extern'):
         external = True
-        cursor.skip_whitespaces()
+        skip_spaces_or_comments(cursor)
 
     if cursor.try_pop('void'):
         return_type = None
@@ -489,26 +498,26 @@ def try_parse_function(cursor: SrcCursor, structs: list[st.Struct]):
         except Exception as e:
             raise ParsingException from e
         assert not issubclass(return_type, ctypes.Array)
-    cursor.skip_whitespaces()
+    skip_spaces_or_comments(cursor)
     function_name = cursor.pop_identifier()
-    cursor.try_skip_whitespaces()
+    try_skip_spaces_or_comments(cursor)
 
     cursor.pop('(')
-    cursor.try_skip_whitespaces()
+    try_skip_spaces_or_comments(cursor)
 
     parameters = list[st.NameAndType]()
 
     while not cursor.try_pop(')'):
         if parameters:
             cursor.pop(',')
-            cursor.try_skip_whitespaces()
+            try_skip_spaces_or_comments(cursor)
 
         type = try_parse_type(cursor, structs)
         assert not issubclass(type, ctypes.Array)
-        cursor.skip_whitespaces()
+        skip_spaces_or_comments(cursor)
 
         name = cursor.pop_identifier()
-        cursor.try_skip_whitespaces()
+        try_skip_spaces_or_comments(cursor)
 
         parameters.append(st.NameAndType(name=name, type=type))
 
@@ -521,7 +530,7 @@ def try_parse_function(cursor: SrcCursor, structs: list[st.Struct]):
             body=body
         )
     else:
-        cursor.try_skip_whitespaces()
+        try_skip_spaces_or_comments(cursor)
         cursor.pop(';')
         return st.ExternalFunction(
             name=function_name,
@@ -531,25 +540,25 @@ def try_parse_function(cursor: SrcCursor, structs: list[st.Struct]):
 
 
 def try_parse_struct(cursor: SrcCursor, structs: list[st.Struct]) -> st.Struct:
-    cursor.try_skip_whitespaces()
+    try_skip_spaces_or_comments(cursor)
     cursor.pop('struct')
-    cursor.skip_whitespaces()
+    skip_spaces_or_comments(cursor)
     struct_name = cursor.pop_identifier()
-    cursor.try_skip_whitespaces()
+    try_skip_spaces_or_comments(cursor)
     cursor.pop('{')
 
     data_members = list[st.NameAndType]()
 
     while True:
-        cursor.try_skip_whitespaces()
+        try_skip_spaces_or_comments(cursor)
         if cursor.try_pop('}'):
             break
 
         type = try_parse_type(cursor, structs)
         assert not issubclass(type, ctypes.Array)
-        cursor.skip_whitespaces()
+        skip_spaces_or_comments(cursor)
         name = cursor.pop_identifier()
-        cursor.try_skip_whitespaces()
+        try_skip_spaces_or_comments(cursor)
         cursor.pop(';')
         data_members.append(st.NameAndType(name=name, type=type))
 
@@ -557,3 +566,25 @@ def try_parse_struct(cursor: SrcCursor, structs: list[st.Struct]) -> st.Struct:
         _fields_ = [(m.name, m.type) for m in data_members]
 
     return st.Struct(name=struct_name, ctypes_type=S, data_members=data_members)
+
+
+def parse_ast(src: str):
+    functions = list[st.DefinedFunction | st.ExternalFunction]()
+    structs = list[st.Struct]()
+
+    cursor = SrcCursor(_src=src)
+
+    while True:
+        try_skip_spaces_or_comments(cursor)
+        if cursor.done():
+            break
+
+        try:
+            with cursor.reset_on_exception():
+                function = try_parse_function(cursor, structs)
+                functions.append(function)
+        except ParsingException:
+            struct = try_parse_struct(cursor, structs)
+            structs.append(struct)
+
+    return st.AST(functions=functions, structs=structs)
