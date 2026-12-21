@@ -14,11 +14,24 @@ class Context():
     external_functions: dict[str, ctypes._NamedFuncPointer]
 
 
-def interpret_hir(h: hir.Hir, entrypoint: str, args: list[Any]):
-    libc = ctypes.CDLL('libc.so.6')
+def interpret_hir(h: hir.Hir, entrypoint: str, args: list[Any], libraries: list[str] | None = None):
+    libraries = [f'lib{lib}.so' for lib in (libraries or [])]
+    libraries.append('libc.so.6')
+
+    loaded_libraries = {
+        lib_name: ctypes.CDLL(lib_name) for lib_name in libraries
+    }
 
     def load_extern_function(f: hir.ExternalFunction) -> ctypes._NamedFuncPointer:
-        ef = getattr(libc, f.name)
+        for lib in loaded_libraries.values():
+            try:
+                ef = getattr(lib, f.name)
+                break
+            except AttributeError:
+                ...
+        else:
+            raise RuntimeError(f'Couldn\'t load external function \"{f.name}\"')
+
         ef.argtypes = [p.type for p in f.parameters]
         return ef
 
@@ -33,7 +46,7 @@ def interpret_hir(h: hir.Hir, entrypoint: str, args: list[Any]):
 
     ctx = Context(h, external_functions)
 
-    interpret_function(ctx, main, args)
+    return interpret_function(ctx, main, args)
 
 
 def interpret_function(ctx: Context, function: hir.DefinedFunction, args: list[Any]) -> Any:
@@ -57,7 +70,7 @@ def interpret_function(ctx: Context, function: hir.DefinedFunction, args: list[A
             left = interpret_expression(expression.left_operand)
             right = interpret_expression(expression.right_operand)
 
-            assert isinstance(left, ctypes._SimpleCData)
+            assert isinstance(left, ctypes._SimpleCData), (type(left), expression)
             assert type(left) is type(right)
             result_type = type(left)
 
@@ -75,6 +88,8 @@ def interpret_function(ctx: Context, function: hir.DefinedFunction, args: list[A
                 return result_type(left.value < right.value)
             elif expression.op == '==':
                 return result_type(left.value == right.value)
+            elif expression.op == '!=':
+                return result_type(left.value != right.value)
             elif expression.op == '>>':
                 return result_type(left.value >> right.value)
             elif expression.op == '<<':
@@ -83,7 +98,7 @@ def interpret_function(ctx: Context, function: hir.DefinedFunction, args: list[A
                 return result_type(left.value & right.value)
             elif expression.op == '|':
                 return result_type(left.value | right.value)
-            raise NotImplementedError()
+            raise NotImplementedError(expression.op)
         elif isinstance(expression, hir.Variable):
             return vars[expression.name]
         elif isinstance(expression, hir.Literal):
@@ -97,7 +112,9 @@ def interpret_function(ctx: Context, function: hir.DefinedFunction, args: list[A
             assert isinstance(index, ctypes.c_int32)
             return array[index.value]
         elif isinstance(expression, hir.FunctionCall):
-            ...
+            f = ctx.external_functions[expression.name]
+            args = [interpret_expression(a) for a in expression.arguments]
+            return expression.return_tp(f(*args))
         else:
             raise NotImplementedError(type(expression))
 

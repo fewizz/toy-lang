@@ -148,7 +148,7 @@ def hir_to_asm(h: hir.Hir, asm: asm_x86_64.x86_64_ASMBuilder) -> str:
                 elif e.op == '!=':
                     asm.mov(EAX, Constant(0, OperandSize(32)))
                     asm.cmp(left, right)
-                    asm.set_l('al')
+                    asm.set_ne('al')
                     asm.mov(MemRef(RSP, -dst_offset, OperandSize(32)), EAX)
                 elif e.op == '<':
                     asm.mov(EAX, Constant(0, OperandSize(32)))
@@ -238,11 +238,12 @@ def hir_to_asm(h: hir.Hir, asm: asm_x86_64.x86_64_ASMBuilder) -> str:
                 return result
 
             elif isinstance(e, hir.FunctionCall):
-                dst_offset = stack_alloc(8).rsp_offset
+                return_type_size = ctypes.sizeof(e.return_tp)
+                dst_offset = stack_alloc(return_type_size).rsp_offset
 
                 function_call(e)
 
-                bits = ctypes.sizeof(e.return_tp)*8
+                bits = return_type_size*8
                 result = MemRef(RSP, -dst_offset, OperandSize(bits))
                 asm.mov(result, get_a(bits))
                 return result

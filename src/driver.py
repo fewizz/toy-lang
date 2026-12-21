@@ -3,6 +3,7 @@ import toy_to_st
 import st_to_hir
 import hir_format
 import hir_to_asm_x86_64
+import hir_interpret
 import asm_x86_64_nasm
 import tempfile
 import subprocess
@@ -14,8 +15,10 @@ def main():
     # TODO: сделать более gcc-like: https://gcc.gnu.org/onlinedocs/gcc-16.2.0/gcc/Overall-Options.html
 
     parser = argparse.ArgumentParser()
+
     parser.add_argument('--ast', action='store_true', help='Show AST')
     parser.add_argument('--hir', action='store_true', help='Show HIR')
+    parser.add_argument('--hir-interpret', action='store_true')
     parser.add_argument('--asm', action='store_true', help='Show assembly')
     parser.add_argument('-c', '--compile', action='store_true', help='Don\'t link')
 
@@ -50,6 +53,10 @@ def main():
         hir_str = '\n'.join(hir_format.format_function(f) for f in hir.functions)
         print_or_write_to_output_file(hir_str)
         return
+
+    if args.hir_interpret:
+        result = hir_interpret.interpret_hir(hir, 'main', args=[], libraries=args.library)
+        print(f'result: {result}')
 
     asm_str = hir_to_asm_x86_64.hir_to_asm(hir, asm_x86_64_nasm.x86_64_ASMBuilderNASM())
 
