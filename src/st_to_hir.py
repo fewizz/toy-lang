@@ -4,23 +4,19 @@ import ctypes
 from typing import Generator, final, override
 
 
-def ast_to_hir(a: st.AST):
-    result = hir.Hir(functions=[])
+@final
+class _JumpNotSet(hir.Jump):
 
-    for f in a.functions:
-        if isinstance(f, st.DefinedFunction):
-            result.functions.append(ast_function_to_hir(a, f))
-        else:
-            result.functions.append(hir.ExternalFunction(
-                name=f.name,
-                parameters=[hir.ParameterNameAndType(p.name, p.type) for p in f.parameters],
-                return_type=f.return_type
-            ))
+    @override
+    def variable_refs(self) -> Generator[hir.Variable, None, None]:
+        raise RuntimeError()
 
-    return result
+    @override
+    def replace_variable_ref(self, a: hir.Variable, b: hir.Variable) -> None:
+        raise RuntimeError()
 
 
-def ast_function_to_hir(a: st.AST, function: st.DefinedFunction):
+def st_function_to_hir(a: st.AST, function: st.DefinedFunction):
     base_blocks = list[hir.BaseBlock]()
 
     variables = {p.name: hir.Variable(p.name, p.type) for p in function.parameters}
@@ -319,13 +315,17 @@ def ast_function_to_hir(a: st.AST, function: st.DefinedFunction):
     )
 
 
-@final
-class _JumpNotSet(hir.Jump):
+def st_to_hir(a: st.AST):
+    result = hir.Hir(functions=[])
 
-    @override
-    def variable_refs(self) -> Generator[hir.Variable, None, None]:
-        raise RuntimeError()
+    for f in a.functions:
+        if isinstance(f, st.DefinedFunction):
+            result.functions.append(st_function_to_hir(a, f))
+        else:
+            result.functions.append(hir.ExternalFunction(
+                name=f.name,
+                parameters=[hir.ParameterNameAndType(p.name, p.type) for p in f.parameters],
+                return_type=f.return_type
+            ))
 
-    @override
-    def replace_variable_ref(self, a: hir.Variable, b: hir.Variable) -> None:
-        raise RuntimeError()
+    return result

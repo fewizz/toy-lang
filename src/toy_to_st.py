@@ -568,7 +568,7 @@ def try_parse_struct(cursor: SrcCursor, structs: list[st.Struct]) -> st.Struct:
     return st.Struct(name=struct_name, ctypes_type=S, data_members=data_members)
 
 
-def parse_ast(src: str):
+def toy_to_st(src: str):
     functions = list[st.DefinedFunction | st.ExternalFunction]()
     structs = list[st.Struct]()
 

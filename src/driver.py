@@ -40,14 +40,14 @@ def main():
             print(text)
 
     with open(args.file) as o:
-        ast = toy_to_st.parse_ast(o.read())
+        ast = toy_to_st.toy_to_st(o.read())
 
     if args.ast:
         ast_str = pprint.pformat(ast)
         print_or_write_to_output_file(ast_str)
         return
 
-    hir = st_to_hir.ast_to_hir(ast)
+    hir = st_to_hir.st_to_hir(ast)
 
     if args.hir:
         hir_str = '\n'.join(hir_format.format_function(f) for f in hir.functions)
