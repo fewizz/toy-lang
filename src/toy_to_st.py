@@ -89,14 +89,6 @@ class SrcCursor():
         if not self.try_skip_whitespaces():
             raise ParsingException()
 
-    def try_pop_digits_str(self):
-        return self.try_pop_while(lambda char: char in string.digits)
-
-    def pop_digits_str(self):
-        if not (digits := self.try_pop_digits_str()):
-            raise ParsingException(f'Expected digits, got "{''.join(self._src[self._pos:][:15])}..."')
-        return digits
-
     def pop_identifier(self):
         if not (identifier := self.try_pop_while(lambda char: char in string.ascii_letters + string.digits + '_')):
             raise ParsingException(f'Expected identifier, got "{''.join(self._src[self._pos:][:15])}..."')
@@ -150,39 +142,11 @@ def try_parse_expression(cursor: SrcCursor, structs: list[st.Struct]) -> st.Expr
         cursor.pop('c')
         return st.CStringLiteral(str_bytes)
 
-    minus_sign = cursor.try_pop('-')
-
     dereference = bool(cursor.try_pop('*'))
     pointer = not dereference and bool(cursor.try_pop('&'))
 
-    digits = cursor.try_pop_digits_str()
-
-    if len(digits) > 0:
-        value = int(digits)
-
-        if minus_sign:
-            value = -value
-
-        if cursor.try_pop('i64s'):
-            type = ctypes.c_int64
-        elif cursor.try_pop('i64u'):
-            type = ctypes.c_uint64
-        elif cursor.try_pop('i32s'):
-            type = ctypes.c_int32
-        elif cursor.try_pop('i32u'):
-            type = ctypes.c_uint32
-        elif cursor.try_pop('i16s'):
-            type = ctypes.c_int16
-        elif cursor.try_pop('i16u'):
-            type = ctypes.c_uint16
-        elif cursor.try_pop('i8s'):
-            type = ctypes.c_int8
-        elif cursor.try_pop('i8u'):
-            type = ctypes.c_uint8
-        else:
-            type = ctypes.c_int32
-
-        expression = st.NumericLiteral(type(value))
+    if (number := try_parse_number(cursor)) is not None:
+        expression = st.NumericLiteral(number)
     elif cursor.try_pop('['):
         elements = list[st.Expression]()
 
@@ -452,15 +416,61 @@ def try_parse_type(
 
     if cursor.try_pop('['):
         cursor.try_skip_whitespaces()
-        size = int(cursor.pop_digits_str())
+        size = try_parse_number(cursor)
+        assert size
         cursor.try_skip_whitespaces()
         cursor.pop(']')
-        result = result * size
+        result = result * size.value
 
     if cursor.try_pop('*'):
         result = ctypes.POINTER(result)
 
     return result
+
+
+def try_parse_number(cursor: SrcCursor) -> ctypes._SimpleCData | None:
+    minus_sign = cursor.try_pop('-')
+
+    if cursor.try_pop('0x'):
+        if not (digits := cursor.try_pop_while(lambda char: char in string.hexdigits)):
+            raise ParsingException('Expected hex digits')
+        base = 16
+    elif cursor.try_pop('0b'):
+        if not (digits := cursor.try_pop_while(lambda char: char in ('0', '1'))):
+            raise ParsingException('Expected binary digits')
+        base = 2
+    else:
+        if not (digits := cursor.try_pop_while(lambda char: char in string.digits)):
+            if minus_sign:
+                raise ParsingException('Expected digits')
+            else:
+                return None
+        base = 10
+
+    value = int(digits, base=base)
+    if minus_sign:
+        value = -value
+
+    if cursor.try_pop('i64s'):
+        type = ctypes.c_int64
+    elif cursor.try_pop('i64u'):
+        type = ctypes.c_uint64
+    elif cursor.try_pop('i32s'):
+        type = ctypes.c_int32
+    elif cursor.try_pop('i32u'):
+        type = ctypes.c_uint32
+    elif cursor.try_pop('i16s'):
+        type = ctypes.c_int16
+    elif cursor.try_pop('i16u'):
+        type = ctypes.c_uint16
+    elif cursor.try_pop('i8s'):
+        type = ctypes.c_int8
+    elif cursor.try_pop('i8u'):
+        type = ctypes.c_uint8
+    else:
+        type = ctypes.c_int32
+
+    return type(value)
 
 
 def try_parse_function(cursor: SrcCursor, structs: list[st.Struct]):

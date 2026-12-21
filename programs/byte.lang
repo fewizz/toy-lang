@@ -1,4 +1,4 @@
 i32s main() {
-    i8s b = 5i8s;
+    i8s b = 0x20i8s;
     return (i32s) b;
 }

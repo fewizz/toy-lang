@@ -7,7 +7,7 @@ from dataclasses import dataclass
 @dataclass
 class Context():
     ast: st.AST
-    external_functions: dict[str, ctypes._NamedFuncPointer]
+    external_functions: 'dict[str, ctypes._NamedFuncPointer]'
     structures: dict[str, type[ctypes.Structure]]
 
 
@@ -119,7 +119,10 @@ def interpret_expression(ctx: Context, expression: st.Expression, scopes: list[d
 
     elif isinstance(expression, st.Cast):
         value = interpret_expression(ctx, expression.expression, scopes)
-        return expression.dst_type(value)
+        assert issubclass(expression.dst_type, ctypes._SimpleCData)
+        ptr = ctypes.pointer(value)
+        ptr = ctypes.cast(ptr, ctypes.POINTER(expression.dst_type))
+        return ptr.contents
 
     elif isinstance(expression, st.InstanceCreation):
         assert issubclass(expression.dst_type, ctypes.Structure)
@@ -204,11 +207,6 @@ def interpret_statements(ctx: Context, statements: list[st.Statement], scopes: l
                 var.value = value.value
             else:
                 raise NotImplementedError(type(var))
-
-            # assert type(scope[s.variable_name]) is type(value)
-            # var = scope[s.variable_name]
-            # assert isinstance(var, ctypes._SimpleCData)
-            # var.value = value.value
 
         elif isinstance(s, st.WhileLoop):
             while interpret_expression(ctx, s.expression, scopes):
