@@ -164,6 +164,10 @@ class x86_64_ASMBuilder(ABC):
         raise NotImplementedError()
 
     @abstractmethod
+    def set_e(self, v: str):
+        raise NotImplementedError()
+
+    @abstractmethod
     def set_l(self, v: str):
         raise NotImplementedError()
 

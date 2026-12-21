@@ -150,6 +150,11 @@ def hir_to_asm(h: hir.Hir, asm: asm_x86_64.x86_64_ASMBuilder) -> str:
                     asm.cmp(left, right)
                     asm.set_ne('al')
                     asm.mov(MemRef(RSP, -dst_offset, OperandSize(32)), EAX)
+                elif e.op == '==':
+                    asm.mov(EAX, Constant(0, OperandSize(32)))
+                    asm.cmp(left, right)
+                    asm.set_e('al')
+                    asm.mov(MemRef(RSP, -dst_offset, OperandSize(32)), EAX)
                 elif e.op == '<':
                     asm.mov(EAX, Constant(0, OperandSize(32)))
                     asm.mov(get_b(left.size_bits()), left)

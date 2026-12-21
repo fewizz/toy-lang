@@ -1,0 +1,26 @@
+extern i32s puts(i8u* str);
+
+extern i32s glfwInit();
+extern i32s glfwInitHint(i32s hint, i32s value);
+extern i64u glfwCreateWindow(i32s w, i32s h, i8u* title, i64u monitor, i64u share);
+extern i32s glfwWindowShouldClose(i64u window);
+extern i32s glfwPollEvents();
+
+
+i32s main() {
+    glfwInitHint(0x00050003 /* GLFW_PLATFORM */, 0x00060004 /* GLFW_PLATFORM_X11 */);
+
+    if (glfwInit() != 1) {
+        puts("couldn't init glfw"c);
+        return -1;
+    }
+    puts("ok"c);
+
+    i64u window = glfwCreateWindow(640, 480, "Hi"c, 0i64u, 0i64u);
+
+    while (glfwWindowShouldClose(window) == 0) {
+        glfwPollEvents();
+    }
+
+    return 0;
+}

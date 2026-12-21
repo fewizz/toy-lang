@@ -33,6 +33,7 @@ def interpret_hir(h: hir.Hir, entrypoint: str, args: list[Any], libraries: list[
             raise RuntimeError(f'Couldn\'t load external function \"{f.name}\"')
 
         ef.argtypes = [p.type for p in f.parameters]
+        ef.restype = f.return_type
         return ef
 
     external_functions = {
@@ -114,7 +115,8 @@ def interpret_function(ctx: Context, function: hir.DefinedFunction, args: list[A
         elif isinstance(expression, hir.FunctionCall):
             f = ctx.external_functions[expression.name]
             args = [interpret_expression(a) for a in expression.arguments]
-            return expression.return_tp(f(*args))
+            result = f(*args)
+            return expression.return_tp(result)
         else:
             raise NotImplementedError(type(expression))
 

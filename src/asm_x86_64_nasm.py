@@ -44,6 +44,11 @@ class x86_64_ASMBuilderNASM(x86_64_ASMBuilder):
         self._current_function.append(f'  setne {v}')
 
     @override
+    def set_e(self, v: str):
+        assert self._current_function is not None
+        self._current_function.append(f'  sete {v}')
+
+    @override
     def set_l(self, v: str):
         assert self._current_function is not None
         self._current_function.append(f'  setl {v}')
