@@ -303,7 +303,7 @@ def hir_to_asm(h: hir.Hir, asm: asm_x86_64.x86_64_ASMBuilder) -> str:
                         # Нельзя mov'ать между memory ref'ами
                         if isinstance(dst_opnd, MemRef) and isinstance(src_opnd, MemRef):
                             a = get_a(src_opnd.size_bits())
-                            asm.mov(RAX, src_opnd)
+                            asm.mov(a, src_opnd)
                             src_opnd = a
 
                         asm.mov(dst_opnd, src_opnd)

@@ -52,7 +52,7 @@ def interpret_function(
     try:
         interpret_statements(ctx, func.body, [variables])
     except ReturnValue as e:
-        return e.args[0].value
+        return e.args[0]
 
 
 def interpret_expression(ctx: Context, expression: st.Expression, scopes: list[dict[str, Any]]) -> Any:

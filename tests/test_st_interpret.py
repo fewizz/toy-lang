@@ -65,7 +65,8 @@ def test_inner_scopes():
     """), [])
 
     result = st_interpret.interpret_ast(st.AST(functions=[function]), 'f')
-    assert result == (1+1+2+2+3+2+1)
+    assert result is not None
+    assert result.value == (1+1+2+2+3+2+1)
 
 
 def test_do_while():
@@ -80,7 +81,8 @@ def test_do_while():
     """), [])
 
     result = st_interpret.interpret_ast(st.AST(functions=[function]), 'f')
-    assert result == (0+2+2+2)
+    assert result is not None
+    assert result.value == (0+2+2+2)
 
 
 def test_break_from_loop_middle():
@@ -103,7 +105,8 @@ def test_break_from_loop_middle():
     """), [])
 
     result = st_interpret.interpret_ast(st.AST(functions=[function]), 'f')
-    assert result == 42
+    assert result is not None
+    assert result.value == 42
 
 
 def test_continue_in_while_loop():
@@ -129,7 +132,8 @@ def test_continue_in_while_loop():
     """), [])
 
     result = st_interpret.interpret_ast(st.AST(functions=[function]), 'f')
-    assert result == 3
+    assert result is not None
+    assert result.value == 3
 
 
 def test_while_loop_else():
@@ -152,7 +156,8 @@ def test_while_loop_else():
     """), [])
 
     result = st_interpret.interpret_ast(st.AST(functions=[function]), 'f')
-    assert result == 42
+    assert result is not None
+    assert result.value == 42
 
 
 def test_if_else_inside_do_while_loop():
@@ -177,7 +182,8 @@ def test_if_else_inside_do_while_loop():
     """), [])
 
     result = st_interpret.interpret_ast(st.AST(functions=[function]), 'f')
-    assert result == 8
+    assert result is not None
+    assert result.value == 8
 
 
 def test_array():
@@ -190,4 +196,5 @@ def test_array():
     """), [])
 
     result = st_interpret.interpret_ast(st.AST(functions=[function]), 'f')
-    assert result == 42 + 6
+    assert result is not None
+    assert result.value == 42 + 6
