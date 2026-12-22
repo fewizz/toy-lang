@@ -1,5 +1,8 @@
+# pyright: strict, reportPrivateUsage=false
+
 import ctypes
 from dataclasses import dataclass, field
+from typing import Any
 
 
 class Statement:
@@ -19,7 +22,12 @@ class BinaryOp(Expression):
 
 @dataclass
 class NumericLiteral(Expression):
-    value: ctypes._SimpleCData
+    value: ctypes._SimpleCData[
+        ctypes.c_int64 | ctypes.c_uint64 |
+        ctypes.c_int32 | ctypes.c_uint32 |
+        ctypes.c_int16 | ctypes.c_uint16 |
+        ctypes.c_int8 | ctypes.c_uint8
+    ]
 
 
 @dataclass
@@ -58,7 +66,7 @@ class StructMemberAccess(Expression):
 @dataclass
 class Cast(Expression):
     expression: Expression
-    dst_type: type[ctypes._SimpleCData | ctypes._Pointer | ctypes.Array | ctypes.Structure]
+    dst_type: type[ctypes._SimpleCData[Any] | ctypes._Pointer[Any] | ctypes.Array[Any] | ctypes.Structure]
 
 
 @dataclass
@@ -69,7 +77,7 @@ class InstanceCreation(Expression):
 
 @dataclass
 class VariableDefinition(Statement):
-    type: type[ctypes._SimpleCData | ctypes._Pointer | ctypes.Array | ctypes.Structure]
+    type: type[ctypes._SimpleCData[Any] | ctypes._Pointer[Any] | ctypes.Array[Any] | ctypes.Structure]
     name: str
     value_expression: Expression
 
@@ -133,13 +141,13 @@ class Return(Statement):
 @dataclass
 class NameAndType():
     name: str
-    type: type[ctypes._SimpleCData | ctypes._Pointer | ctypes.Structure]
+    type: type[ctypes._SimpleCData[Any] | ctypes._Pointer[Any] | ctypes.Structure]
 
 
 @dataclass
 class Function():
     name: str
-    return_type: type[ctypes._SimpleCData | ctypes._Pointer | ctypes.Structure] | None
+    return_type: type[ctypes._SimpleCData[Any] | ctypes._Pointer[Any] | ctypes.Structure] | None
     parameters: list[NameAndType]
 
 
@@ -163,4 +171,4 @@ class Struct():
 @dataclass
 class AST():
     functions: list[DefinedFunction | ExternalFunction]
-    structs: list[Struct] = field(default_factory=list)
+    structs: list[Struct] = field(default_factory=list[Struct])
