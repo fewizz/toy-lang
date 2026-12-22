@@ -25,7 +25,7 @@ def format_expression(expression: hir.Expression) -> str:
 
 
 def format_instruction(instruction: hir.Instruction):
-    if isinstance(instruction, hir.FunctionCall):
+    if isinstance(instruction, hir.FunctionCall | hir.ProcedureCall):
         args_str = ', '.join(format_expression(a) for a in instruction.arguments)
         return f'{instruction.name}({args_str})'
     elif isinstance(instruction, hir.Assignment):
@@ -38,7 +38,7 @@ def format_instruction(instruction: hir.Instruction):
         raise NotImplementedError(type(instruction))
 
 
-def format_jump(function: hir.Function, jump: hir.Jump):
+def format_jump(function: hir.DefinedFunction, jump: hir.Jump):
     if isinstance(jump, hir.ConditionalJump):
         true_bb_idx = function.base_blocks.index(jump.true_bb)
         false_bb_idx = function.base_blocks.index(jump.false_bb)
@@ -54,7 +54,7 @@ def format_jump(function: hir.Function, jump: hir.Jump):
         raise NotImplementedError(type(jump))
 
 
-def format_function(function: hir.Function):
+def format_function(function: hir.DefinedFunction):
     result = list[str]()
     result.append(f'{function.name}({', '.join(p.name for p in function.parameters)}):')
 

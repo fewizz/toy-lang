@@ -54,7 +54,7 @@ def hir_to_asm(h: hir.Hir, asm: asm_x86_64.x86_64_ASMBuilder) -> str:
             idx = f.base_blocks.index(bb)
             return f'.L{idx}'
 
-        def function_call(insn: hir.FunctionCall):
+        def function_call(insn: hir.ProcedureCall):
             integer_args = list[Register | Constant | MemRef]()
             float_args = list[MemRef | Register]()
 
@@ -365,7 +365,7 @@ def hir_to_asm(h: hir.Hir, asm: asm_x86_64.x86_64_ASMBuilder) -> str:
                     asm.mov(RAX, ptr_opnd)
                     asm.mov(bx, value_opnd)
                     asm.mov(MemRef(RAX, 0, OperandSize(element_size_bits)), bx)
-                elif isinstance(insn, hir.FunctionCall):
+                elif isinstance(insn, hir.FunctionCall | hir.ProcedureCall):
                     function_call(insn)
                 else:
                     raise NotImplementedError(type(insn))

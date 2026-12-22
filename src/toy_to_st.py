@@ -496,15 +496,15 @@ def try_parse_function(cursor: SrcCursor, structs: list[st.Struct]):
         external = True
         skip_spaces_or_comments(cursor)
 
-    if cursor.try_pop('void'):
+    try:
+        with cursor.reset_on_exception():
+            return_type = try_parse_type(cursor, structs)
+    except UnknownTypeException:
         return_type = None
     else:
-        try:
-            return_type = try_parse_type(cursor, structs)
-        except Exception as e:
-            raise ParsingException from e
         assert not issubclass(return_type, ctypes.Array)
-    skip_spaces_or_comments(cursor)
+        skip_spaces_or_comments(cursor)
+
     function_name = cursor.pop_identifier()
     try_skip_spaces_or_comments(cursor)
 

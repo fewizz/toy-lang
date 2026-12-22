@@ -1,13 +1,13 @@
 extern i32s puts(i8u* str);
 
 extern i32s glfwInit();
-extern i32s glfwInitHint(i32s hint, i32s value);
+extern      glfwInitHint(i32s hint, i32s value);
 extern i64u glfwCreateWindow(i32s w, i32s h, i8u* title, i64u monitor, i64u share);
 extern i32s glfwWindowShouldClose(i64u window);
-extern i32s glfwPollEvents();
-extern i32s glfwWindowHint(i32s hint, i32s value);
-extern i32s glfwMakeContextCurrent(i64u window);
-extern i32s glfwSwapBuffers(i64u window);
+extern      glfwPollEvents();
+extern      glfwWindowHint(i32s hint, i32s value);
+extern      glfwMakeContextCurrent(i64u window);
+extern      glfwSwapBuffers(i64u window);
 
 extern i32s glClearColor(f32 red, f32 green, f32 blue, f32 alpha);
 extern i32s glClear(i32s buffer);

@@ -139,7 +139,7 @@ def interpret_function(ctx: Context, function: hir.DefinedFunction, args: list[A
                 assert isinstance(ptr, ctypes._Pointer)
                 assert isinstance(value, ctypes._SimpleCData)
                 ptr.contents.value = value.value
-            elif isinstance(insn, hir.FunctionCall):
+            elif isinstance(insn, hir.FunctionCall | hir.ProcedureCall):
                 args = [interpret_expression(a) for a in insn.arguments]
                 f = next(f for f in ctx.hir.functions if f.name == insn.name)
 
@@ -148,7 +148,7 @@ def interpret_function(ctx: Context, function: hir.DefinedFunction, args: list[A
                 else:
                     interpret_function(ctx, f, args)
             else:
-                raise NotImplementedError()
+                raise NotImplementedError(type(insn))
 
         if isinstance(bb.jump, hir.UnconditionalJump):
             bb = bb.jump.bb
