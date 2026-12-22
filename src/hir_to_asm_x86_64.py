@@ -2,6 +2,7 @@ import hir
 import ctypes
 import asm_x86_64
 import hir_format
+import math
 from asm_x86_64 import (
     RAX, EAX, RBX, EBX, RDI, RSP, RBP, RSI, RDX, RCX, XMM0, XMM1, XMM2, XMM3, R8, R9, get_a, get_b,
     MemRef, OperandSize, Operand, Constant, Register
@@ -252,21 +253,9 @@ def hir_to_asm(h: hir.Hir, asm: asm_x86_64.x86_64_ASMBuilder) -> str:
                 element_type = e.result_type()
                 element_size_bits = ctypes.sizeof(element_type) * 8
 
-                if element_size_bits == 64:
-                    shift = 3
-                elif element_size_bits == 32:
-                    shift = 2
-                else:
-                    raise NotImplementedError(element_size_bits)
-
-                if index_opnd.size_bits() == 64:
-                    asm.mov(RBX, index_opnd)
-                    asm.shl(RBX, shift)
-                elif index_opnd.size_bits() == 32:
-                    asm.mov(EBX, index_opnd)
-                    asm.shl(EBX, shift)
-                else:
-                    raise NotImplementedError(index_opnd.size_bits)
+                b = get_b(index_opnd.size_bits())
+                asm.mov(b, index_opnd)
+                asm.shl(RBX, int(math.log2(element_size_bits/8)))
 
                 assert array_opnd.size_bits() == 64
 
@@ -313,14 +302,9 @@ def hir_to_asm(h: hir.Hir, asm: asm_x86_64.x86_64_ASMBuilder) -> str:
                     if src_opnd != dst_opnd:
                         # Нельзя mov'ать между memory ref'ами
                         if isinstance(dst_opnd, MemRef) and isinstance(src_opnd, MemRef):
-                            if src_opnd.size == OperandSize(64):
-                                asm.mov(RAX, src_opnd)
-                                src_opnd = RAX
-                            elif src_opnd.size == OperandSize(32):
-                                asm.mov(EAX, src_opnd)
-                                src_opnd = EAX
-                            else:
-                                raise NotImplementedError(src_opnd.size)
+                            a = get_a(src_opnd.size_bits())
+                            asm.mov(RAX, src_opnd)
+                            src_opnd = a
 
                         asm.mov(dst_opnd, src_opnd)
                 elif isinstance(insn, hir.ArrayAssignment):
@@ -373,15 +357,10 @@ def hir_to_asm(h: hir.Hir, asm: asm_x86_64.x86_64_ASMBuilder) -> str:
             asm.comment(hir_format.format_jump(f, bb.jump))
 
             if isinstance(bb.jump, hir.Return):
-                v = bb.jump.value
-                if v is not None:
-                    v = literal_or_var(v)
-                    if v.size_bits() == 64:
-                        asm.mov(RAX, v)
-                    elif v.size_bits() == 32:
-                        asm.mov(EAX, v)
-                    else:
-                        raise NotImplementedError(v.size_bits())
+                value = bb.jump.value
+                if value is not None:
+                    value = literal_or_var(value)
+                    asm.mov(get_a(value.size_bits()), value)
                 asm.mov(RBP, MemRef(RSP, -rbp_offset, OperandSize(64)))
                 asm.ret()
             elif isinstance(bb.jump, hir.ConditionalJump):
