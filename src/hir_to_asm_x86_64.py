@@ -5,7 +5,7 @@ import hir_format
 import math
 from asm_x86_64 import (
     RAX, EAX, RBX, EBX, RDI, RSP, RBP, RSI, RDX, RCX, XMM0, XMM1, XMM2, XMM3, R8, R9, get_a, get_b,
-    MemRef, OperandSize, Operand, Constant, Register
+    MemRef, OperandSize, Constant, Register
 )
 from dataclasses import dataclass
 
@@ -153,29 +153,15 @@ def hir_to_asm(h: hir.Hir, asm: asm_x86_64.x86_64_ASMBuilder) -> str:
 
                 dst_offset = stack_alloc(left.size_bits()//8).rsp_offset
                 if e.op == '+':
-                    if not isinstance(e.left_operand, hir.Literal):
-                        if left.size_bits() == 64:
-                            asm.mov(RAX, left)
-                            assert right.size_bits() == 64
-                            asm.mov(RBX, right)
-                            left = RAX
-                            right = RBX
-                        elif left.size_bits() == 32:
-                            asm.mov(EAX, left)
-                            assert right.size_bits() == 32
-                            asm.mov(EBX, right)
-                            left = EAX
-                            right = EBX
-                        else:
-                            raise NotImplementedError(left.size_bits())
-
-                    if not isinstance(left, Operand):
-                        left = left.to_operand()
-                    if not isinstance(right, Operand):
-                        right = right.to_operand()
-
-                    asm.mov(MemRef(RSP, -dst_offset, left.size), left)
-                    asm.add(MemRef(RSP, -dst_offset, left.size), right)
+                    a = get_a(left.size_bits())
+                    asm.mov(a, left)
+                    asm.add(a, right)
+                    asm.mov(MemRef(RSP, -dst_offset, left.size), a)
+                elif e.op == '-':
+                    a = get_a(left.size_bits())
+                    asm.mov(a, left)
+                    asm.sub(a, right)
+                    asm.mov(MemRef(RSP, -dst_offset, left.size), a)
                 elif e.op == '!=':
                     asm.mov(EAX, Constant(0, OperandSize(32)))
                     asm.cmp(left, right)

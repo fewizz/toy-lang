@@ -91,30 +91,31 @@ def interpret_expression(ctx: Context, expression: st.Expression, scopes: list[d
     elif isinstance(expression, st.BinaryOp):
         left = interpret_expression(ctx, expression.left, scopes)
         right = interpret_expression(ctx, expression.right, scopes)
-        assert isinstance(left, ctypes.c_int32), type(left)
-        assert isinstance(right, ctypes.c_int32), type(right)
+        assert type(left) is type(right)
+        assert isinstance(left, ctypes._SimpleCData), type(left)
+        result_type = type(left)
         if expression.op == '+':
-            return ctypes.c_int32(left.value + right.value)
+            return result_type(left.value + right.value)
         elif expression.op == '-':
-            return ctypes.c_int32(left.value - right.value)
+            return result_type(left.value - right.value)
         elif expression.op == '*':
-            return ctypes.c_int32(left.value * right.value)
+            return result_type(left.value * right.value)
         elif expression.op == '/':
-            return ctypes.c_int32(left.value // right.value)
+            return result_type(left.value // right.value)
         elif expression.op == '>':
-            return ctypes.c_int32(left.value > right.value)
+            return result_type(left.value > right.value)
         elif expression.op == '<':
-            return ctypes.c_int32(left.value < right.value)
+            return result_type(left.value < right.value)
         elif expression.op == '==':
-            return ctypes.c_int32(left.value == right.value)
+            return result_type(left.value == right.value)
         elif expression.op == '>>':
-            return ctypes.c_int32(left.value >> right.value)
+            return result_type(left.value >> right.value)
         elif expression.op == '<<':
-            return ctypes.c_int32(left.value << right.value)
+            return result_type(left.value << right.value)
         elif expression.op == '&':
-            return ctypes.c_int32(left.value & right.value)
+            return result_type(left.value & right.value)
         elif expression.op == '|':
-            return ctypes.c_int32(left.value | right.value)
+            return result_type(left.value | right.value)
         raise NotImplementedError()
 
     elif isinstance(expression, st.Cast):
