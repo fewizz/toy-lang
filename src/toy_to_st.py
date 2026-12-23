@@ -228,7 +228,11 @@ def try_parse_type(
     return result
 
 
-def try_parse_expression(cursor: SrcCursor, structs: list[st.Struct]) -> st.Expression:
+def try_parse_expression(
+    cursor: SrcCursor,
+    structs: list[st.Struct],
+    left_op_precedence: int | None = None
+) -> st.Expression:
     try_skip_spaces_or_comments(cursor)
 
     if cursor.try_pop('('):
@@ -318,27 +322,63 @@ def try_parse_expression(cursor: SrcCursor, structs: list[st.Struct]) -> st.Expr
         if cursor.try_pop('['):
             try_skip_spaces_or_comments(cursor)
             index = try_parse_expression(cursor, structs)
-            try_skip_spaces_or_comments(cursor)
             cursor.pop(']')
             expression = st.ArrayAccess(expression, index)
-            try_skip_spaces_or_comments(cursor)
         elif cursor.try_pop('.'):
             try_skip_spaces_or_comments(cursor)
             member_name = cursor.pop_identifier()
-            try_skip_spaces_or_comments(cursor)
             expression = st.StructMemberAccess(variable=expression, member_name=member_name)
         else:
             break
 
-    op = (
-        cursor.try_pop('==') or cursor.try_pop('!=') or cursor.try_pop('>>') or cursor.try_pop('<<') or
-        cursor.try_pop('+') or cursor.try_pop('-') or cursor.try_pop('*') or cursor.try_pop('/') or
-        cursor.try_pop('>') or cursor.try_pop('<') or cursor.try_pop('&') or cursor.try_pop('|')
-    )
+    precede_per_op: dict[str, int] = {
+        op: level
+        for level, ops in
+        {
+            0: ('*', '/', '%'),
+            1: ('+', '-'),
+            2: ('>>', '<<'),
+            3: ('>', '>=', '>=', '<', '<='),
+            4: ('==', '!='),
+            5: ('&',),
+            6: ('^',),
+            7: ('|',),
+            8: ('&&',),
+            9: ('||',),
+        }.items()
+        for op in ops
+    }
 
-    if op:
+    left_op_precedence = left_op_precedence if left_op_precedence is not None else 9000
+
+    pos_before_op = -1
+
+    # 9000   1    1    1
+    #    ((1 + 2) - 3) - 4
+
+    # 9000   1    0    1
+    #      1 + (2 * 3) - 4
+
+    def pop_op():
+        nonlocal pos_before_op
+        pos_before_op = cursor._pos
+
         try_skip_spaces_or_comments(cursor)
-        right = try_parse_expression(cursor, structs)
+
+        return (
+            cursor.try_pop('==') or cursor.try_pop('!=') or cursor.try_pop('>>') or cursor.try_pop('<<') or
+            cursor.try_pop('+') or cursor.try_pop('-') or cursor.try_pop('*') or cursor.try_pop('/') or
+            cursor.try_pop('>') or cursor.try_pop('<') or cursor.try_pop('&') or cursor.try_pop('|')
+        )
+
+    while (op := pop_op()):
+        precedence = precede_per_op[op]
+
+        if left_op_precedence <= precedence:
+            cursor._pos = pos_before_op
+            break
+
+        right = try_parse_expression(cursor, structs, left_op_precedence=precedence)
         expression = st.BinaryOp(left=expression, right=right, op=op)
 
     return expression

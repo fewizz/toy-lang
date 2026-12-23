@@ -2,7 +2,7 @@
 
 import ctypes
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, override
 
 
 class Statement:
@@ -22,12 +22,11 @@ class BinaryOp(Expression):
 
 @dataclass
 class NumericLiteral(Expression):
-    value: ctypes._SimpleCData[
-        ctypes.c_int64 | ctypes.c_uint64 |
-        ctypes.c_int32 | ctypes.c_uint32 |
-        ctypes.c_int16 | ctypes.c_uint16 |
-        ctypes.c_int8 | ctypes.c_uint8
-    ]
+    value: ctypes._SimpleCData[int]
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, NumericLiteral) and self.value.value == other.value.value
 
 
 @dataclass
