@@ -3,7 +3,26 @@ import st
 import ctypes
 from dataclasses import dataclass, field
 from contextlib import contextmanager
-from typing import Callable
+from typing import Callable, Final
+
+
+PRECEDENCE_PER_OP: Final[dict[str, int]] = {
+    op: level
+    for level, ops in
+    {
+        0: ('*', '/', '%'),
+        1: ('+', '-'),
+        2: ('>>', '<<'),
+        3: ('>', '>=', '>=', '<', '<='),
+        4: ('==', '!='),
+        5: ('&',),
+        6: ('^',),
+        7: ('|',),
+        8: ('&&',),
+        9: ('||',),
+    }.items()
+    for op in ops
+}
 
 
 class ParsingException(Exception):
@@ -52,14 +71,10 @@ class SrcCursor():
         return self._src[self._pos:][:ln] == s
 
     def try_pop_while(self, condition: Callable[[str], bool]):
-        result = ''
-        while self._pos < len(self._src):
-            char = self._src[self._pos]
-            if not condition(char):
-                break
-            result += char
+        start_pos = self._pos
+        while self._pos < len(self._src) and condition(self._src[self._pos]):
             self._pos += 1
-        return result
+        return self._src[start_pos:self._pos]
 
     @contextmanager
     def checkpoint(self):
@@ -111,12 +126,8 @@ def try_skip_spaces_or_comments(cursor: SrcCursor):
 
     result = False
 
-    while True:
-        result |= len(try_skip_whitespaces()) > 0
-        if try_skip_multi_comment() or try_skip_line_comment():
-            result = True
-            continue
-        break
+    while try_skip_whitespaces() or try_skip_multi_comment() or try_skip_line_comment():
+        result = True
     return result
 
 
@@ -338,24 +349,6 @@ def parse_expression(
         else:
             break
 
-    precede_per_op: dict[str, int] = {
-        op: level
-        for level, ops in
-        {
-            0: ('*', '/', '%'),
-            1: ('+', '-'),
-            2: ('>>', '<<'),
-            3: ('>', '>=', '>=', '<', '<='),
-            4: ('==', '!='),
-            5: ('&',),
-            6: ('^',),
-            7: ('|',),
-            8: ('&&',),
-            9: ('||',),
-        }.items()
-        for op in ops
-    }
-
     left_op_precedence = left_op_precedence if left_op_precedence is not None else 9000
 
     # 9000   1    1    1
@@ -376,7 +369,7 @@ def parse_expression(
             if not op:
                 break
 
-            precedence = precede_per_op[op]
+            precedence = PRECEDENCE_PER_OP[op]
             if left_op_precedence <= precedence:
                 checkpoint.restore()
                 break
