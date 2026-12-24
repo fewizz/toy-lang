@@ -141,7 +141,9 @@ def interpret_expression(ctx: Context, expression: st.Expression, scopes: list[d
 
     elif isinstance(expression, st.Array):
         elements = [interpret_expression(ctx, e, scopes) for e in expression.elements]
-        result = (ctypes.c_int32 * len(elements))(*elements)
+        element_type = type(elements[0])
+        assert all(isinstance(e, element_type) for e in elements)
+        result = (element_type * len(elements))(*elements)
         return result
 
     elif isinstance(expression, st.ArrayAccess):

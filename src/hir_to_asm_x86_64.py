@@ -115,21 +115,15 @@ def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMBuilder
                 result = MemRef(RSP, -dst_offset, OperandSize._64)
                 asm.mov(result, RAX)
             elif e.op == '*':
-                dst_offset = stack_alloc(var.size_bits()//8).rsp_offset
+                dst_offset = stack_alloc(var.size_bytes()).rsp_offset
                 assert isinstance(e.operand, hir.Variable)
                 element_type = e.result_type()
                 element_size_bits = ctypes.sizeof(element_type) * 8
-                assert isinstance(var, MemRef)
-                if element_size_bits == 64:
-                    ax = RAX
-                elif element_size_bits == 32:
-                    ax = EAX
-                else:
-                    raise NotImplementedError(element_size_bits)
+                a = get_a(element_size_bits)
                 asm.mov(RAX, var)
-                asm.mov(ax, MemRef(RAX, 0, OperandSize(element_size_bits)))
+                asm.mov(a, MemRef(RAX, 0, OperandSize(element_size_bits)))
                 result = MemRef(RSP, -dst_offset, OperandSize(element_size_bits))
-                asm.mov(result, ax)
+                asm.mov(result, a)
             else:
                 raise NotImplementedError(e.op)
 
@@ -141,7 +135,7 @@ def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMBuilder
 
             assert left.size_bits() == right.size_bits(), (left, right)
 
-            dst_offset = stack_alloc(left.size_bits()//8).rsp_offset
+            dst_offset = stack_alloc(left.size_bytes()).rsp_offset
             if e.op == '+':
                 a = get_a(left.size_bits())
                 asm.mov(a, left)
@@ -267,7 +261,7 @@ def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMBuilder
 
                 alloc_info = alloc_info_by_var.get(insn.dst.name)
                 if alloc_info is None:
-                    size = src_opnd.size.value // 8
+                    size = src_opnd.size_bytes()
                     alloc_info = stack_alloc(size)
                     alloc_info_by_var[insn.dst.name] = alloc_info
 
@@ -289,25 +283,16 @@ def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMBuilder
                 value_opnd = literal_or_var(insn.value)
 
                 element_type = insn.value.result_type()
-                element_size_bits = ctypes.sizeof(element_type) * 8
+                element_size_bytes = ctypes.sizeof(element_type)
 
                 if isinstance(index_opnd, Constant):
                     asm.mov(RAX, array_opnd)
-                    asm.mov(MemRef(RAX, index_opnd.value*element_size_bits//8, value_opnd.size), value_opnd)
+                    asm.mov(MemRef(RAX, index_opnd.value*element_size_bytes, value_opnd.size), value_opnd)
                 else:
-                    if element_size_bits == 64:
-                        shift = 3
-                    elif element_size_bits == 32:
-                        shift = 2
-                    else:
-                        raise NotImplementedError(element_size_bits)
-
                     assert array_opnd.size.value == 64
-                    asm.mov(RAX, array_opnd)
-
-                    asm.mov(RBX, index_opnd)
-                    asm.shl(RBX, shift)
-                    asm.add(RAX, RBX)
+                    asm.mov(RAX, index_opnd)
+                    asm.shl(RAX, int(math.log2(element_size_bytes)))
+                    asm.add(RAX, array_opnd)
                     asm.mov(MemRef(RAX, 0, value_opnd.size), value_opnd)
             elif isinstance(insn, hir.PointerAssignment):
                 ptr_opnd = literal_or_var(insn.variable)

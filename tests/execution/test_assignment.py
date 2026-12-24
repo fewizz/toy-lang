@@ -1,5 +1,5 @@
 import ctypes
-from conftest import Backend, assert_ctypes_are_equal
+from execution.conftest import Backend, assert_ctypes_are_equal
 
 
 def test_assignment(backend: Backend):

@@ -21,6 +21,9 @@ class Operand(ABC):
     def size_bits(self) -> int:
         ...
 
+    def size_bytes(self) -> int:
+        return self.size_bits() // 8
+
 
 @dataclass
 class Register(Operand):

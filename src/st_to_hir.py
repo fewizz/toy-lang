@@ -94,18 +94,20 @@ def st_function_to_hir(a: st.AST, function: st.DefinedFunction):
                 return_tp=function.return_type
             )
         elif isinstance(s, st.Array):
-            array_expression = hir.Array(tp=ctypes.c_int32*len(s.elements))
+            elements = [parse_expression(e) for e in s.elements]
+            element_type = elements[0].result_type()
+            array_expression = hir.Array(tp=element_type*len(s.elements))
             if dst_var:
                 var = dst_var
                 base_block.instructions.append(hir.Assignment(dst=var, value=array_expression))
             else:
                 var = var_or_temp(array_expression)
 
-            for i, char in enumerate(s.elements):
+            for i, element in enumerate(elements):
                 base_block.instructions.append(hir.ArrayAssignment(
                     variable=var,
                     index=hir.Literal(ctypes.c_int32(i)),
-                    value=parse_expression(char)
+                    value=element
                 ))
             return var
         elif isinstance(s, st.ArrayAccess):

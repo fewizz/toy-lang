@@ -111,7 +111,7 @@ def interpret_function(ctx: Context, function: hir.DefinedFunction, args: list[A
             assert isinstance(array, ctypes.Array)
             index = interpret_expression(expression.index)
             assert isinstance(index, ctypes.c_int32)
-            return array[index.value]
+            return array._type_(array[index.value])
         elif isinstance(expression, hir.FunctionCall):
             f = ctx.external_functions[expression.name]
             args = [interpret_expression(a) for a in expression.arguments]
