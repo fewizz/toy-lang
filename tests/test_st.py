@@ -4,7 +4,7 @@ import toy_to_st
 
 
 def test_operator_precedence_add_mul_div_():
-    expr = toy_to_st.try_parse_expression(toy_to_st.SrcCursor('''
+    expr = toy_to_st.parse_expression(toy_to_st.SrcCursor('''
         1 + 2 * 3 * 4 + 5 / 6 - 7 + 8
     '''), structs=[])
 
