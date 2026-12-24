@@ -145,79 +145,79 @@ def get_b(bits: int):
 class x86_64_ASMBuilder(ABC):
 
     @abstractmethod
-    def function(self, name: str):
+    def function(self, name: str) -> None:
         raise NotImplementedError()
 
     @abstractmethod
-    def external_function(self, name: str):
+    def external_function(self, name: str) -> None:
         raise NotImplementedError()
 
     @abstractmethod
-    def label(self, name: str):
+    def label(self, name: str) -> None:
         raise NotImplementedError()
 
     @abstractmethod
-    def comment(self, text: str):
+    def comment(self, text: str) -> None:
         raise NotImplementedError()
 
     @abstractmethod
-    def cmp(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef):
+    def cmp(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef) -> None:
         raise NotImplementedError()
 
     @abstractmethod
-    def set_ne(self, v: str):
+    def set_ne(self, v: str) -> None:
         raise NotImplementedError()
 
     @abstractmethod
-    def set_e(self, v: str):
+    def set_e(self, v: str) -> None:
         raise NotImplementedError()
 
     @abstractmethod
-    def set_l(self, v: str):
+    def set_l(self, v: str) -> None:
         raise NotImplementedError()
 
     @abstractmethod
-    def jge(self, v: str):
+    def jge(self, v: str) -> None:
         raise NotImplementedError()
 
     @abstractmethod
-    def jmp(self, v: str):
+    def jmp(self, v: str) -> None:
         raise NotImplementedError()
 
     @abstractmethod
-    def add(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef):
+    def add(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef) -> None:
         raise NotImplementedError()
 
     @abstractmethod
-    def sub(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef):
+    def sub(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef) -> None:
         raise NotImplementedError()
 
     @abstractmethod
-    def shl(self, v: Register | Constant | MemRef, shift: int):
+    def shl(self, v: Register | Constant | MemRef, shift: int) -> None:
         raise NotImplementedError()
 
     @abstractmethod
-    def mov(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef):
+    def mov(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef) -> None:
         raise NotImplementedError()
 
     @abstractmethod
-    def movd(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef):
+    def movd(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef) -> None:
         raise NotImplementedError()
 
     @abstractmethod
-    def movsx(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef):
+    def movsx(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef) -> None:
         raise NotImplementedError()
 
     @abstractmethod
-    def ret(self):
+    def ret(self) -> None:
         raise NotImplementedError()
 
     @abstractmethod
-    def call(self, function_name: str):
+    def call(self, function_name: str) -> None:
         raise NotImplementedError()
 
     @abstractmethod
-    def syscall(self):
+    def syscall(self) -> None:
         raise NotImplementedError()
 
     @abstractmethod
