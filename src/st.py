@@ -22,7 +22,7 @@ class BinaryOp(Expression):
 
 @dataclass
 class NumericLiteral(Expression):
-    value: ctypes._SimpleCData[int]
+    value: ctypes._SimpleCData[int] | ctypes._SimpleCData[float]
 
     @override
     def __eq__(self, other: object) -> bool:

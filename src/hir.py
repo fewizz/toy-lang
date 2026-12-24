@@ -61,7 +61,7 @@ class Array(Expression):
     def element_type(self) -> 'type[ctypes._SimpleCData[Any]]':
         tp = self.tp._type_
         assert issubclass(tp, ctypes._SimpleCData)  # type: ignore
-        return tp
+        return tp  # type: ignore
 
 
 @dataclass

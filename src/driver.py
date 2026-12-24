@@ -9,6 +9,7 @@ import tempfile
 import subprocess
 import pathlib
 import pprint
+import hir as _hir
 
 
 def main():
@@ -50,7 +51,10 @@ def main():
     hir = st_to_hir.st_to_hir(ast)
 
     if args.hir:
-        hir_str = '\n'.join(hir_format.format_function(f) for f in hir.functions)
+        hir_str = '\n'.join(
+            hir_format.format_function(f) for f in hir.functions
+            if isinstance(f, _hir.DefinedFunction)
+        )
         print_or_write_to_output_file(hir_str)
         return
 

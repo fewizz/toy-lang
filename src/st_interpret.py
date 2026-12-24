@@ -57,8 +57,8 @@ def interpret_function(
 
 def interpret_expression(ctx: Context, expression: st.Expression, scopes: list[dict[str, Any]]) -> Any:
     if isinstance(expression, st.NumericLiteral):
-        tp = type(expression.value)
-        result = tp(expression.value.value)
+        value = expression.value
+        result = type(value)(value.value)  # type: ignore
         return result
 
     elif isinstance(expression, st.CStringLiteral):
