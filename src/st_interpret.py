@@ -8,7 +8,32 @@ from dataclasses import dataclass
 class Context():
     ast: st.AST
     external_functions: 'dict[str, ctypes._NamedFuncPointer]'
-    structures: dict[str, type[ctypes.Structure]]
+    # structures: dict[str, type[ctypes.Structure]]
+    types: dict[st.Type, type[ctypes._SimpleCData | ctypes.Array | ctypes.Structure]]
+
+
+def get_c_type(type: st.Type, ctx: Context) -> type[ctypes._SimpleCData | ctypes.Array | ctypes.Structure]:
+    result = ctx.types.get(type)
+    if result is not None:
+        return result
+
+    if isinstance(type, st.BuiltinType):
+        result = type.ctype
+    elif isinstance(type, st.ArrayType):
+        result = get_c_type(type.element_type, ctx) * type.size
+    elif isinstance(type, st.StructType):
+        struct = ctx.ast.structs[type.name]
+
+        class S(ctypes.Structure):
+            _fields_ = [
+                (f.name, get_c_type(f.type, ctx)) for f in struct.data_members
+            ]
+        result = S
+    else:
+        raise NotImplementedError(type)
+
+    ctx.types[type] = result
+    return result
 
 
 def interpret_ast(ast: st.AST, entrypoint: str = 'main'):
@@ -24,11 +49,18 @@ def interpret_ast(ast: st.AST, entrypoint: str = 'main'):
         for f in ast.functions if isinstance(f, st.ExternalFunction)
     }
 
-    structures = dict[str, type[ctypes.Structure]]()
-    for s in ast.structs:
-        structures[s.name] = s.ctypes_type
+    # types = dict[st.Type, ctypes._SimpleCData]()
 
-    ctx = Context(ast, external_functions, structures)
+    # structures = dict[str, type[ctypes.Structure]]()
+    # for s in ast.structs:
+    #     class S(ctypes.Structure):
+    #         _fields_ = [
+    #             f for f in s.data_members
+    #         ]
+
+    #     structures[s.name] = S
+
+    ctx = Context(ast, external_functions, types=dict())
 
     return interpret_function(ctx, entrypoint, [])
 
@@ -120,19 +152,19 @@ def interpret_expression(ctx: Context, expression: st.Expression, scopes: list[d
 
     elif isinstance(expression, st.Cast):
         value = interpret_expression(ctx, expression.expression, scopes)
-        assert issubclass(expression.dst_type, ctypes._SimpleCData)
+        assert isinstance(expression.dst_type, st.BuiltinType)
         ptr = ctypes.pointer(value)
-        ptr = ctypes.cast(ptr, ctypes.POINTER(expression.dst_type))
+        ptr = ctypes.cast(ptr, ctypes.POINTER(get_c_type(expression.dst_type, ctx)))
         return ptr.contents
-
-    elif isinstance(expression, st.InstanceCreation):
-        assert issubclass(expression.dst_type, ctypes.Structure)
-        args = [interpret_expression(ctx, a, scopes) for a in expression.args]
-        return expression.dst_type(*args)
 
     elif isinstance(expression, st.FunctionCall):
         external_function = ctx.external_functions.get(expression.name)
         args = [interpret_expression(ctx, a, scopes) for a in expression.arguments]
+
+        if struct := ctx.ast.structs.get(expression.name):
+            struct_ctype = get_c_type(st.StructType(name=struct.name), ctx)
+            assert isinstance(struct_ctype, ctypes.Structure)
+            return struct_ctype(*args)
 
         if external_function:
             return external_function(*args)
@@ -188,7 +220,7 @@ def interpret_statements(ctx: Context, statements: list[st.Statement], scopes: l
             if s.name in scopes[-1]:
                 raise RuntimeError(f'Variable "{s.name}" is already defined')
             value = interpret_expression(ctx, s.value_expression, scopes)
-            assert type(value) is s.type, (type(value), s.type)
+            assert type(value) is get_c_type(s.type, ctx), (type(value), s.type)
             if isinstance(value, ctypes._SimpleCData):
                 scopes[-1][s.name] = type(value)(value.value)
             elif isinstance(value, ctypes.Array):

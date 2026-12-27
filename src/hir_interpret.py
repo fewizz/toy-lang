@@ -11,7 +11,7 @@ class NotReturned(Exception):
 @dataclass
 class Context():
     hir: 'hir.Hir'
-    external_functions: dict[str, ctypes._NamedFuncPointer]
+    external_functions: dict[str, 'ctypes._NamedFuncPointer']
 
 
 def interpret_hir(h: hir.Hir, entrypoint: str, args: list[Any], libraries: list[str] | None = None):

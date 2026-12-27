@@ -2,6 +2,7 @@ import st
 import hir
 import ctypes
 from typing import Generator, final, override
+from dataclasses import dataclass, field
 
 
 @final
@@ -16,10 +17,45 @@ class _JumpNotSet(hir.Jump):
         raise RuntimeError()
 
 
-def st_function_to_hir(a: st.AST, function: st.DefinedFunction):
+@dataclass
+class Context:
+    ast: st.AST
+    types: dict[st.Type, type[ctypes._SimpleCData | ctypes._Pointer | ctypes.Array | ctypes.Structure]] \
+        = field(default_factory=dict)
+
+
+def get_c_type(
+    type: st.Type, ctx: Context
+) -> type[ctypes._SimpleCData | ctypes._Pointer | ctypes.Array | ctypes.Structure]:
+    result = ctx.types.get(type)
+    if result is not None:
+        return result
+
+    if isinstance(type, st.BuiltinType):
+        result = type.ctype
+    elif isinstance(type, st.ArrayType):
+        result = get_c_type(type.element_type, ctx) * type.size
+    elif isinstance(type, st.PointerType):
+        result = ctypes.POINTER(get_c_type(type.element_type, ctx))
+    elif isinstance(type, st.StructType):
+        struct = ctx.ast.structs[type.name]
+
+        class S(ctypes.Structure):
+            _fields_ = [
+                (f.name, get_c_type(f.type, ctx)) for f in struct.data_members
+            ]
+        result = S
+    else:
+        raise NotImplementedError(type)
+
+    ctx.types[type] = result
+    return result
+
+
+def st_function_to_hir(ctx: Context, function: st.DefinedFunction):
     base_blocks = list[hir.BaseBlock]()
 
-    variables = {p.name: hir.Variable(p.name, p.type) for p in function.parameters}
+    variables = {p.name: hir.Variable(p.name, get_c_type(p.type, ctx)) for p in function.parameters}
     variables_idx = 0
 
     base_block = hir.BaseBlock(instructions=[], jump=_JumpNotSet())
@@ -69,7 +105,7 @@ def st_function_to_hir(a: st.AST, function: st.DefinedFunction):
             return hir.UnaryOperator(op='&', operand=variables[s.variable_name])
         elif isinstance(s, st.Cast):
             expression_var = var_or_temp(parse_expression(s.expression))
-            return hir.Cast(expression_var, dst_type=s.dst_type)
+            return hir.Cast(expression_var, dst_type=get_c_type(s.dst_type, ctx))
         elif isinstance(s, st.PointerDereference):
             return hir.UnaryOperator(op='*', operand=variables[s.variable_name])
         elif isinstance(s, st.BinaryOp):
@@ -85,13 +121,13 @@ def st_function_to_hir(a: st.AST, function: st.DefinedFunction):
             )
         elif isinstance(s, st.FunctionCall):
             args = [var_or_literal(parse_expression(a)) for a in s.arguments]
-            function = next(f for f in a.functions if f.name == s.name)
+            function = next(f for f in ctx.ast.functions if f.name == s.name)
             if function.return_type is None:
                 raise RuntimeError(f'Function \"{function.name}\" doesn\'t return value')
             return hir.FunctionCall(
                 name=s.name,
                 arguments=args,
-                return_tp=function.return_type
+                return_tp=get_c_type(function.return_type, ctx)
             )
         elif isinstance(s, st.Array):
             elements = [parse_expression(e) for e in s.elements]
@@ -127,7 +163,7 @@ def st_function_to_hir(a: st.AST, function: st.DefinedFunction):
         if isinstance(s, st.VariableDefinition):
             if s.name in variables:
                 raise RuntimeError(f'variable "{s.name}" is already defined')
-            variable = hir.Variable(name=s.name, tp=s.type)
+            variable = hir.Variable(name=s.name, tp=get_c_type(s.type, ctx))
             variables[s.name] = variable
             value_expression = parse_expression(s.value_expression, variable)
             expression_type = value_expression.result_type()
@@ -179,7 +215,7 @@ def st_function_to_hir(a: st.AST, function: st.DefinedFunction):
                 raise NotImplementedError(type(s.dst_expression))
         elif isinstance(s, st.FunctionCall):
             args = [var_or_literal(parse_expression(a)) for a in s.arguments]
-            f = next(f for f in a.functions if f.name == s.name)
+            f = next(f for f in ctx.ast.functions if f.name == s.name)
             if f.return_type is None:
                 base_block.instructions.append(hir.ProcedureCall(
                     name=s.name,
@@ -189,13 +225,15 @@ def st_function_to_hir(a: st.AST, function: st.DefinedFunction):
                 base_block.instructions.append(hir.FunctionCall(
                     name=s.name,
                     arguments=args,
-                    return_tp=f.return_type
+                    return_tp=get_c_type(f.return_type, ctx)
                 ))
         elif isinstance(s, st.Return):
             if s.expression:
                 expression = parse_expression(s.expression)
                 expression_type = expression.result_type()
-                assert expression_type is function.return_type, (expression_type, function.return_type)
+                assert (
+                    expression_type is get_c_type(function.return_type, ctx) if function.return_type else None
+                ), (expression_type, function.return_type)
                 base_block.jump = hir.Return(value=var_or_literal(expression))
             else:
                 base_block.jump = hir.Return()
@@ -307,12 +345,12 @@ def st_function_to_hir(a: st.AST, function: st.DefinedFunction):
     if not isinstance(base_block.jump, hir.Return):
         base_block.jump = hir.Return()
 
-    params = [hir.ParameterNameAndType(name=p.name, type=p.type) for p in function.parameters]
+    params = [hir.ParameterNameAndType(name=p.name, type=get_c_type(p.type, ctx)) for p in function.parameters]
 
     return hir.DefinedFunction(
         name=function.name,
         parameters=params,
-        return_type=function.return_type,
+        return_type=get_c_type(function.return_type, ctx) if function.return_type is not None else None,
         base_blocks=base_blocks
     )
 
@@ -320,14 +358,16 @@ def st_function_to_hir(a: st.AST, function: st.DefinedFunction):
 def st_to_hir(a: st.AST):
     result = hir.Hir(functions=[])
 
+    ctx = Context(ast=a)
+
     for f in a.functions:
         if isinstance(f, st.DefinedFunction):
-            result.functions.append(st_function_to_hir(a, f))
+            result.functions.append(st_function_to_hir(ctx, f))
         else:
             result.functions.append(hir.ExternalFunction(
                 name=f.name,
-                parameters=[hir.ParameterNameAndType(p.name, p.type) for p in f.parameters],
-                return_type=f.return_type
+                parameters=[hir.ParameterNameAndType(p.name, get_c_type(p.type, ctx)) for p in f.parameters],
+                return_type=get_c_type(f.return_type, ctx) if f.return_type else None
             ))
 
     return result

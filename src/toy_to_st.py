@@ -133,10 +133,10 @@ def try_skip_spaces_or_comments(cursor: SrcCursor):
 
 def skip_spaces_or_comments(cursor: SrcCursor):
     if not try_skip_spaces_or_comments(cursor):
-        raise ParsingException('Couldn\'t skip spaces or comments')
+        raise ParsingException(f'Couldn\'t skip spaces or comments: {cursor.current_line[:15]}')
 
 
-def try_parse_numberic_literal(cursor: SrcCursor) -> ctypes._SimpleCData[int] | ctypes._SimpleCData[float] | None:
+def try_parse_numberic_literal(cursor: SrcCursor) -> 'ctypes._SimpleCData[int] | ctypes._SimpleCData[float] | None':
     minus_sign = cursor.try_pop('-')
 
     if cursor.try_pop('0x'):
@@ -217,34 +217,32 @@ def try_parse_string_literal(cursor: SrcCursor):
 def parse_type(
     cursor: SrcCursor,
     structs: list[st.Struct]
-) -> type[ctypes._SimpleCData | ctypes._Pointer | ctypes.Array | ctypes.Structure]:
+) -> st.Type:
     size = None
     type_name = pop_identifier(cursor)
 
     if type_name == 'i64u':
-        result = ctypes.c_uint64
+        result = st.BuiltinType(ctypes.c_uint64)
     elif type_name == 'i64s':
-        result = ctypes.c_int64
+        result = st.BuiltinType(ctypes.c_int64)
     elif type_name == 'i32u':
-        result = ctypes.c_uint32
+        result = st.BuiltinType(ctypes.c_uint32)
     elif type_name == 'i32s':
-        result = ctypes.c_int32
+        result = st.BuiltinType(ctypes.c_int32)
     elif type_name == 'i16u':
-        result = ctypes.c_uint16
+        result = st.BuiltinType(ctypes.c_uint16)
     elif type_name == 'i16s':
-        result = ctypes.c_int16
+        result = st.BuiltinType(ctypes.c_int16)
     elif type_name == 'i8u':
-        result = ctypes.c_uint8
+        result = st.BuiltinType(ctypes.c_uint8)
     elif type_name == 'i8s':
-        result = ctypes.c_int8
+        result = st.BuiltinType(ctypes.c_int8)
     elif type_name == 'f32':
-        result = ctypes.c_float
+        result = st.BuiltinType(ctypes.c_float)
     elif type_name == 'f64':
-        result = ctypes.c_double
-    elif struct := next((s for s in structs if s.name == type_name), None):
-        result = struct.ctypes_type
+        result = st.BuiltinType(ctypes.c_double)
     else:
-        raise UnknownTypeException(type_name)
+        result = st.StructType(type_name)
 
     if cursor.try_pop('['):
         try_skip_spaces_or_comments(cursor)
@@ -253,10 +251,10 @@ def parse_type(
         try_skip_spaces_or_comments(cursor)
         cursor.pop(']')
         assert isinstance(size.value, int)
-        result = result * size.value
+        result = st.ArrayType(size=size.value, element_type=result)
 
     if cursor.try_pop('*'):
-        result = ctypes.POINTER(result)
+        result = st.PointerType(element_type=result)
 
     return result
 
@@ -272,11 +270,11 @@ def parse_expression(
         with cursor.checkpoint() as checkpoint:
             try:
                 dst_type = parse_type(cursor, structs)
+                try_skip_spaces_or_comments(cursor)
+                cursor.pop(')')
             except (UnknownTypeException, ParsingException):
                 checkpoint.restore()
             else:
-                try_skip_spaces_or_comments(cursor)
-                cursor.pop(')')
                 expression = parse_expression(cursor, structs)
                 return st.Cast(expression, dst_type=dst_type)
 
@@ -322,11 +320,7 @@ def parse_expression(
                 args.append(exp)
                 try_skip_spaces_or_comments(cursor)
 
-            struct = next((s for s in structs), None)
-            if struct:
-                expression = st.InstanceCreation(args=args, dst_type=struct.ctypes_type)
-            else:
-                expression = st.FunctionCall(name=name, arguments=tuple(args))
+            expression = st.FunctionCall(name=name, arguments=tuple(args))
         else:
             expression = st.VariableReference(name=name)
             if dereference:
@@ -537,17 +531,17 @@ def parse_function(cursor: SrcCursor, structs: list[st.Struct]):
     with cursor.checkpoint() as checkpoint:
         try:
             return_type = parse_type(cursor, structs)
-        except UnknownTypeException:
+            skip_spaces_or_comments(cursor)
+            function_name = pop_identifier(cursor)
+            try_skip_spaces_or_comments(cursor)
+            cursor.pop('(')
+        except ParsingException:
             checkpoint.restore()
             return_type = None
-        else:
-            assert not issubclass(return_type, ctypes.Array)
-            skip_spaces_or_comments(cursor)
+            function_name = pop_identifier(cursor)
+            try_skip_spaces_or_comments(cursor)
+            cursor.pop('(')
 
-    function_name = pop_identifier(cursor)
-    try_skip_spaces_or_comments(cursor)
-
-    cursor.pop('(')
     try_skip_spaces_or_comments(cursor)
 
     parameters = list[st.NameAndType]()
@@ -558,7 +552,7 @@ def parse_function(cursor: SrcCursor, structs: list[st.Struct]):
             try_skip_spaces_or_comments(cursor)
 
         type = parse_type(cursor, structs)
-        assert not issubclass(type, ctypes.Array)
+        assert not isinstance(type, st.Array)
         skip_spaces_or_comments(cursor)
 
         name = pop_identifier(cursor)
@@ -600,17 +594,13 @@ def parse_struct(cursor: SrcCursor, structs: list[st.Struct]) -> st.Struct:
             break
 
         type = parse_type(cursor, structs)
-        assert not issubclass(type, ctypes.Array)
         skip_spaces_or_comments(cursor)
         name = pop_identifier(cursor)
         try_skip_spaces_or_comments(cursor)
         cursor.pop(';')
         data_members.append(st.NameAndType(name=name, type=type))
 
-    class S(ctypes.Structure):
-        _fields_ = [(m.name, m.type) for m in data_members]
-
-    return st.Struct(name=struct_name, ctypes_type=S, data_members=data_members)
+    return st.Struct(name=struct_name, data_members=data_members)
 
 
 def toy_to_st(src: str):
@@ -633,4 +623,4 @@ def toy_to_st(src: str):
                 struct = parse_struct(cursor, structs)
                 structs.append(struct)
 
-    return st.AST(functions=functions, structs=structs)
+    return st.AST(functions=functions, structs={s.name: s for s in structs})

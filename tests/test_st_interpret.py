@@ -14,7 +14,7 @@ def test_assignment():
 def test_variable_declaration():
     s = toy_to_st.parse_statement(toy_to_st.SrcCursor('i32s x = 0;'), [])
     assert isinstance(s, st.VariableDefinition)
-    assert s.type == ctypes.c_int32
+    assert s.type == st.BuiltinType(ctypes.c_int32)
     assert s.name == 'x'
     assert isinstance(s.value_expression, st.NumericLiteral) and s.value_expression.value.value == 0
 

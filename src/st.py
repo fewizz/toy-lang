@@ -1,8 +1,9 @@
 # pyright: strict, reportPrivateUsage=false
 
 import ctypes
+from abc import ABC
 from dataclasses import dataclass, field
-from typing import Any, override
+from typing import override
 
 
 class Statement:
@@ -22,7 +23,7 @@ class BinaryOp(Expression):
 
 @dataclass
 class NumericLiteral(Expression):
-    value: ctypes._SimpleCData[int] | ctypes._SimpleCData[float]
+    value: 'ctypes._SimpleCData[int] | ctypes._SimpleCData[float]'
 
     @override
     def __eq__(self, other: object) -> bool:
@@ -65,18 +66,18 @@ class StructMemberAccess(Expression):
 @dataclass
 class Cast(Expression):
     expression: Expression
-    dst_type: type[ctypes._SimpleCData[Any] | ctypes._Pointer[Any] | ctypes.Array[Any] | ctypes.Structure]
+    dst_type: 'Type'
 
 
-@dataclass
-class InstanceCreation(Expression):
-    args: list[Expression]
-    dst_type: type[ctypes.Structure]
+# @dataclass
+# class InstanceCreation(Expression):
+#     args: list[Expression]
+#     dst_type: 'StructType'
 
 
 @dataclass
 class VariableDefinition(Statement):
-    type: type[ctypes._SimpleCData[Any] | ctypes._Pointer[Any] | ctypes.Array[Any] | ctypes.Structure]
+    type: 'Type'
     name: str
     value_expression: Expression
 
@@ -140,13 +141,13 @@ class Return(Statement):
 @dataclass
 class NameAndType():
     name: str
-    type: type[ctypes._SimpleCData[Any] | ctypes._Pointer[Any] | ctypes.Structure]
+    type: 'Type'
 
 
 @dataclass
 class Function():
     name: str
-    return_type: type[ctypes._SimpleCData[Any] | ctypes._Pointer[Any] | ctypes.Structure] | None
+    return_type: 'Type | None'
     parameters: list[NameAndType]
 
 
@@ -160,14 +161,38 @@ class ExternalFunction(Function):
     ...
 
 
+class Type(ABC):
+    ...
+
+
+@dataclass(frozen=True)
+class BuiltinType(Type):
+    ctype: type[ctypes._SimpleCData]
+
+
+@dataclass(frozen=True)
+class StructType(Type):
+    name: str
+
+
+@dataclass(frozen=True)
+class ArrayType(Type):
+    size: int
+    element_type: Type
+
+
+@dataclass(frozen=True)
+class PointerType(Type):
+    element_type: Type
+
+
 @dataclass
 class Struct():
     name: str
-    ctypes_type: type[ctypes.Structure]
     data_members: list[NameAndType]
 
 
 @dataclass
 class AST():
     functions: list[DefinedFunction | ExternalFunction]
-    structs: list[Struct] = field(default_factory=list[Struct])
+    structs: dict[str, Struct] = field(default_factory=dict[str, Struct])

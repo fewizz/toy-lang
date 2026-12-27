@@ -2,7 +2,7 @@ import ctypes
 from execution.conftest import Backend, assert_ctypes_are_equal
 
 
-def test_assignment(backend: Backend):
+def test_array(backend: Backend):
     for type, type_str in (
         (ctypes.c_int64, 'i64s'), (ctypes.c_uint64, 'i64u'),
         (ctypes.c_int32, 'i32s'), (ctypes.c_uint32, 'i32u'),

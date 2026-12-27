@@ -9,7 +9,7 @@ from typing import Generator, Any, override
 class Expression:
 
     @abstractmethod
-    def result_type(self) -> type[ctypes._SimpleCData[Any] | ctypes._Pointer[Any] | ctypes.Array[Any] | ctypes.Structure]:  # noqa
+    def result_type(self) -> 'type[ctypes._SimpleCData[Any] | ctypes._Pointer[Any] | ctypes.Array[Any] | ctypes.Structure]':  # noqa
         ...
 
     @abstractmethod
@@ -24,7 +24,7 @@ class Expression:
 @dataclass
 class Variable(Expression):
     name: str
-    tp: type[ctypes._SimpleCData[Any] | ctypes._Pointer[Any] | ctypes.Array[Any] | ctypes.Structure]
+    tp: 'type[ctypes._SimpleCData[Any] | ctypes._Pointer[Any] | ctypes.Array[Any] | ctypes.Structure]'
 
     @override
     def result_type(self):
@@ -70,7 +70,7 @@ class ArrayAccess(Expression):
     index: 'Literal | Variable'
 
     @override
-    def result_type(self) -> type[ctypes._SimpleCData[Any] | ctypes._Pointer[Any] | ctypes.Array[Any]]:
+    def result_type(self) -> 'type[ctypes._SimpleCData[Any] | ctypes._Pointer[Any] | ctypes.Array[Any]]':
         tp = self.varialbe.result_type()
         assert issubclass(tp, ctypes.Array)
         return tp._type_  # type: ignore
@@ -88,7 +88,7 @@ class ArrayAccess(Expression):
 
 @dataclass
 class Literal(Expression):
-    value: ctypes._SimpleCData[Any]
+    value: 'ctypes._SimpleCData[Any]'
 
     def __str__(self) -> str:
         return str(self.value)
@@ -109,7 +109,7 @@ class Literal(Expression):
 @dataclass
 class Cast(Expression):
     expression: Variable | Literal
-    dst_type: type[ctypes._SimpleCData[Any] | ctypes._Pointer[Any] | ctypes.Array[Any] | ctypes.Structure]
+    dst_type: 'type[ctypes._SimpleCData[Any] | ctypes._Pointer[Any] | ctypes.Array[Any] | ctypes.Structure]'
 
     @override
     def result_type(self):
@@ -207,7 +207,7 @@ class ProcedureCall(Instruction):
 
 @dataclass
 class FunctionCall(ProcedureCall, Expression):
-    return_tp: type[ctypes._SimpleCData[Any] | ctypes._Pointer[Any] | ctypes.Array[Any] | ctypes.Structure]
+    return_tp: 'type[ctypes._SimpleCData[Any] | ctypes._Pointer[Any] | ctypes.Array[Any] | ctypes.Structure]'
 
     @override
     def result_type(self):
@@ -408,14 +408,14 @@ class Return(Jump):
 @dataclass
 class ParameterNameAndType():
     name: str
-    type: type[ctypes._SimpleCData[Any] | ctypes._Pointer[Any] | ctypes.Array[Any] | ctypes.Structure]
+    type: 'type[ctypes._SimpleCData[Any] | ctypes._Pointer[Any] | ctypes.Array[Any] | ctypes.Structure]'
 
 
 @dataclass
 class Function:
     name: str
     parameters: list[ParameterNameAndType]
-    return_type: type[ctypes._SimpleCData[Any] | ctypes._Pointer[Any] | ctypes.Array[Any] | ctypes.Structure] | None
+    return_type: 'type[ctypes._SimpleCData[Any] | ctypes._Pointer[Any] | ctypes.Array[Any] | ctypes.Structure] | None'
 
 
 @dataclass
