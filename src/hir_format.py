@@ -21,6 +21,11 @@ def format_expression(expression: hir.Expression) -> str:
         return f'{expression.element_type.__name__}[{expression.length}]'
     if isinstance(expression, hir.ArrayAccess):
         return f'{expression.varialbe.name}[{format_expression(expression.index)}]'
+    if isinstance(expression, hir.StructInstanceCreation):
+        args_str = ', '.join(format_expression(a) for a in expression.arguments)
+        return f'{expression.tp}({args_str})'
+    if isinstance(expression, hir.StructMemberAccess):
+        return f'{format_expression(expression.varialbe)}.{expression.member_name}'
     raise NotImplementedError(type(expression))
 
 

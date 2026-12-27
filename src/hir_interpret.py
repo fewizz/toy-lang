@@ -112,11 +112,19 @@ def interpret_function(ctx: Context, function: hir.DefinedFunction, args: list[A
             index = interpret_expression(expression.index)
             assert isinstance(index, ctypes.c_int32)
             return array._type_(array[index.value])
+        elif isinstance(expression, hir.StructMemberAccess):
+            instance = interpret_expression(expression.varialbe)
+            assert isinstance(instance, ctypes.Structure)
+            return expression.result_type()(getattr(instance, expression.member_name))
         elif isinstance(expression, hir.FunctionCall):
             f = ctx.external_functions[expression.name]
             args = [interpret_expression(a) for a in expression.arguments]
             result = f(*args)
             return expression.return_tp(result)
+        elif isinstance(expression, hir.StructInstanceCreation):
+            args = [interpret_expression(a) for a in expression.arguments]
+            result = expression.tp(*args)
+            return result
         else:
             raise NotImplementedError(type(expression))
 

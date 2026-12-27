@@ -163,7 +163,7 @@ def interpret_expression(ctx: Context, expression: st.Expression, scopes: list[d
 
         if struct := ctx.ast.structs.get(expression.name):
             struct_ctype = get_c_type(st.StructType(name=struct.name), ctx)
-            assert isinstance(struct_ctype, ctypes.Structure)
+            assert issubclass(struct_ctype, ctypes.Structure), type(struct_ctype)
             return struct_ctype(*args)
 
         if external_function:
@@ -225,6 +225,8 @@ def interpret_statements(ctx: Context, statements: list[st.Statement], scopes: l
                 scopes[-1][s.name] = type(value)(value.value)
             elif isinstance(value, ctypes.Array):
                 scopes[-1][s.name] = type(value)(*[e for e in value])
+            elif isinstance(value, ctypes.Structure):
+                scopes[-1][s.name] = value  # type(value)(*[e for e in value])
             else:
                 raise NotImplementedError()
         elif isinstance(s, st.Scope):

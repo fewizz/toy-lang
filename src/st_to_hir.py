@@ -121,6 +121,16 @@ def st_function_to_hir(ctx: Context, function: st.DefinedFunction):
             )
         elif isinstance(s, st.FunctionCall):
             args = [var_or_literal(parse_expression(a)) for a in s.arguments]
+            if ctx.ast.structs.get(s.name):
+                c_type = get_c_type(st.StructType(name=s.name), ctx)
+                assert issubclass(c_type, ctypes.Structure), type(c_type)
+                instance_creation_expression = hir.StructInstanceCreation(tp=c_type, arguments=args)
+                if dst_var:
+                    var = dst_var
+                    base_block.instructions.append(hir.Assignment(dst=var, value=instance_creation_expression))
+                else:
+                    var = var_or_temp(instance_creation_expression)
+                return var
             function = next(f for f in ctx.ast.functions if f.name == s.name)
             if function.return_type is None:
                 raise RuntimeError(f'Function \"{function.name}\" doesn\'t return value')
@@ -150,6 +160,9 @@ def st_function_to_hir(ctx: Context, function: st.DefinedFunction):
             array = var_or_temp(parse_expression(s.variable))
             index = var_or_literal(parse_expression(s.index))
             return hir.ArrayAccess(varialbe=array, index=index)
+        elif isinstance(s, st.StructMemberAccess):
+            var = var_or_temp(parse_expression(s.variable))
+            return hir.StructMemberAccess(var, member_name=s.member_name)
         else:
             raise NotImplementedError(type(s))
 
@@ -215,18 +228,28 @@ def st_function_to_hir(ctx: Context, function: st.DefinedFunction):
                 raise NotImplementedError(type(s.dst_expression))
         elif isinstance(s, st.FunctionCall):
             args = [var_or_literal(parse_expression(a)) for a in s.arguments]
-            f = next(f for f in ctx.ast.functions if f.name == s.name)
-            if f.return_type is None:
-                base_block.instructions.append(hir.ProcedureCall(
-                    name=s.name,
-                    arguments=args
-                ))
+            if ctx.ast.structs.get(s.name):
+                parse_expression(s)  # New instance is created, but not assigned?
+                # c_type = get_c_type(st.StructType(name=s.name), ctx)
+                # assert isinstance(c_type, ctypes.Structure)
+                # instance_cre
+                # base_block.instructions.append(hir.StructInstanceCreation(
+                #     tp=c_type,
+                #     arguments=args
+                # ))
             else:
-                base_block.instructions.append(hir.FunctionCall(
-                    name=s.name,
-                    arguments=args,
-                    return_tp=get_c_type(f.return_type, ctx)
-                ))
+                f = next(f for f in ctx.ast.functions if f.name == s.name)
+                if f.return_type is None:
+                    base_block.instructions.append(hir.ProcedureCall(
+                        name=s.name,
+                        arguments=args
+                    ))
+                else:
+                    base_block.instructions.append(hir.FunctionCall(
+                        name=s.name,
+                        arguments=args,
+                        return_tp=get_c_type(f.return_type, ctx)
+                    ))
         elif isinstance(s, st.Return):
             if s.expression:
                 expression = parse_expression(s.expression)

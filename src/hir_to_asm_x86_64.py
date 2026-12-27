@@ -215,6 +215,26 @@ def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMBuilder
             asm.mov(MemRef(RSP, -ptr_offset, OperandSize(64)), RAX)
             return MemRef(RSP, -ptr_offset, OperandSize(64))
 
+        elif isinstance(e, hir.StructInstanceCreation):
+            instance_offset = stack_alloc(ctypes.sizeof(e.tp)).rsp_offset
+            for arg, arg_name in zip(e.arguments, [f[0] for f in e.tp._fields_]):
+                field: ctypes._CField = getattr(e.tp, arg_name)
+                arg_var = literal_or_var(arg)
+                a = get_a(arg_var.size_bits())
+                asm.mov(a, arg_var)
+                asm.mov(MemRef(RSP, -instance_offset + field.offset, arg_var.size), a)
+            return MemRef(RSP, -instance_offset, OperandSize(64))
+
+        elif isinstance(e, hir.StructMemberAccess):
+            struct_type = e.varialbe.result_type()
+            assert issubclass(struct_type, ctypes.Structure)
+            field: ctypes._CField = getattr(struct_type, e.member_name)
+
+            instance_opnd = literal_or_var(e.varialbe)
+            assert isinstance(instance_opnd, MemRef)
+
+            return MemRef(RSP, instance_opnd.offset + field.offset, OperandSize(field.size*8))
+
         elif isinstance(e, hir.ArrayAccess):
             array_opnd = literal_or_var(e.varialbe)
             index_opnd = literal_or_var(e.index)

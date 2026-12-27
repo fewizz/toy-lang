@@ -87,6 +87,26 @@ class ArrayAccess(Expression):
 
 
 @dataclass
+class StructMemberAccess(Expression):
+    varialbe: 'Variable'
+    member_name: str
+
+    @override
+    def result_type(self) -> 'type[ctypes._SimpleCData[Any] | ctypes._Pointer[Any] | ctypes.Array[Any]]':
+        tp = self.varialbe.result_type()
+        assert issubclass(tp, ctypes.Structure)
+        return next(type for (name, type) in tp._fields_ if name == self.member_name)  # type: ignore
+
+    @override
+    def variable_refs(self) -> Generator['Variable', None, None]:
+        raise NotImplementedError()
+
+    @override
+    def replace_variable_ref(self, a: 'Variable', b: 'Variable') -> None:
+        raise NotImplementedError()
+
+
+@dataclass
 class Literal(Expression):
     value: 'ctypes._SimpleCData[Any]'
 
@@ -212,6 +232,20 @@ class FunctionCall(ProcedureCall, Expression):
     @override
     def result_type(self):
         return self.return_tp
+
+
+@dataclass
+class StructInstanceCreation(Expression):
+    tp: type[ctypes.Structure]
+    arguments: list[Literal | Variable]
+
+    @override
+    def variable_refs(self) -> Generator[Variable, None, None]:
+        raise NotImplementedError()
+
+    @override
+    def replace_variable_ref(self, a: 'Variable', b: 'Variable') -> None:
+        raise NotImplementedError()
 
 
 @dataclass
