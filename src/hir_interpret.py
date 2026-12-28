@@ -115,7 +115,9 @@ def interpret_function(ctx: Context, function: hir.DefinedFunction, args: list[A
         elif isinstance(expression, hir.StructMemberAccess):
             instance = interpret_expression(expression.variable)
             assert isinstance(instance, ctypes.Structure)
-            return expression.result_type()(getattr(instance, expression.member_name))
+            element_type = expression.result_type()
+            field: ctypes._CField = getattr(type(instance), expression.member_name)
+            return element_type.from_buffer(instance, field.offset)
         elif isinstance(expression, hir.FunctionCall):
             f = ctx.external_functions[expression.name]
             args = [interpret_expression(a) for a in expression.arguments]
@@ -136,7 +138,25 @@ def interpret_function(ctx: Context, function: hir.DefinedFunction, args: list[A
     while True:
         for insn in bb.instructions:
             if isinstance(insn, hir.Assignment):
-                vars[insn.dst.name] = interpret_expression(insn.value)
+                def copy_ctype(v: Any):
+                    if isinstance(v, ctypes._SimpleCData):
+                        return type(v)(v.value)
+                    elif isinstance(v, ctypes.Array):
+                        return type(v)(*[v for v in v])
+                    elif isinstance(v, ctypes.Structure):
+                        data_members = [
+                            copy_ctype(getattr(v, f[0]))
+                            if not issubclass(f[1], ctypes._SimpleCData)
+                            else getattr(v, f[0])
+                            for f in v._fields_
+                        ]
+                        return type(v)(*data_members)
+                    elif isinstance(v, int | float):
+                        return v
+                    else:
+                        raise NotImplementedError(type(v))
+                value = interpret_expression(insn.value)
+                vars[insn.dst.name] = copy_ctype(value)
             elif isinstance(insn, hir.ArrayAssignment):
                 array = interpret_expression(insn.variable)
                 assert isinstance(array, ctypes.Array)
