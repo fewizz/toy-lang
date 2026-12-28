@@ -1,4 +1,5 @@
 __pycache__/
 .vscode/
 playground*.py
+playground*.toy
 playground/

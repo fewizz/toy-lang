@@ -7,7 +7,15 @@ from asm_x86_64 import (
     RAX, EAX, RBX, RDI, RSP, RBP, RSI, RDX, RCX, XMM0, XMM1, XMM2, XMM3, R8, R9, get_a, get_b,
     MemRef, Constant, Register
 )
+from typing import Any
 from dataclasses import dataclass
+
+
+def ctype_is_int(type: type[Any]):
+    return type in (
+        ctypes.c_int64, ctypes.c_int32, ctypes.c_int16, ctypes.c_int8,
+        ctypes.c_uint64, ctypes.c_uint32, ctypes.c_uint16, ctypes.c_uint8
+    )
 
 
 def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMBuilder):
@@ -40,23 +48,42 @@ def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMBuilder
 
     rbp_offset = stack_alloc(8).rsp_offset
     asm.mov(MemRef(RSP, -rbp_offset, size=8), RBP)
+    asm.mov(RBP, RSP)
+
+    # Перекидываем аргументы на стек
+    int_arg_idx = 0
+
+    for param in f.parameters:
+        param_size = ctypes.sizeof(param.type)
+        if ctype_is_int(param.type):
+            alloc_info = stack_alloc(param_size)
+            asm.mov(RAX, {
+                0: RDI,
+                1: RSI,
+                2: RDX,
+                3: RCX,
+                4: R8,
+                5: R9
+            }[int_arg_idx])
+            asm.mov(MemRef(RSP, -alloc_info.rsp_offset, param_size), get_a(param_size))
+            alloc_info_by_var[param.name] = alloc_info
+            int_arg_idx += 1
+        else:
+            raise NotImplementedError(param)
 
     def label(bb: hir.BaseBlock):
         idx = f.base_blocks.index(bb)
         return f'.L{idx}'
 
     def function_call(insn: hir.ProcedureCall):
-        integer_args = list[Register | Constant | MemRef]()
+        int_args = list[Register | Constant | MemRef]()
         float_args = list[MemRef | Register]()
 
         for arg in insn.arguments:
             arg_type = arg.result_type()
             asm_arg = literal_or_var(arg)
-            if arg_type in (
-                ctypes.c_int64, ctypes.c_int32, ctypes.c_int16, ctypes.c_int8,
-                ctypes.c_uint64, ctypes.c_uint32, ctypes.c_uint16, ctypes.c_uint8
-            ) or issubclass(arg_type, ctypes._Pointer | ctypes.Array):
-                integer_args.append(asm_arg)
+            if ctype_is_int(arg_type) or issubclass(arg_type, ctypes._Pointer | ctypes.Array):
+                int_args.append(asm_arg)
             elif arg_type in (ctypes.c_float,):
                 if isinstance(asm_arg, Constant):
                     offset = stack_alloc(4).rsp_offset
@@ -67,20 +94,15 @@ def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMBuilder
             else:
                 raise NotImplementedError(arg_type)
 
-        if len(integer_args) >= 1:
-            asm.mov(RDI, integer_args[0])
-        if len(integer_args) >= 2:
-            asm.mov(RSI, integer_args[1])
-        if len(integer_args) >= 3:
-            asm.mov(RDX, integer_args[2])
-        if len(integer_args) >= 4:
-            asm.mov(RCX, integer_args[3])
-        if len(integer_args) >= 5:
-            asm.mov(R8, integer_args[4])
-        if len(integer_args) >= 6:
-            asm.mov(R9, integer_args[5])
-        if len(integer_args) >= 7:
-            raise NotImplementedError()
+        for int_arg_idx, int_arg in enumerate(int_args):
+            asm.mov({
+                0: RDI,
+                1: RSI,
+                2: RDX,
+                3: RCX,
+                4: R8,
+                5: R9
+            }[int_arg_idx], int_arg)
 
         if len(float_args) >= 1:
             asm.movd(XMM0, float_args[0])
@@ -93,16 +115,14 @@ def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMBuilder
         if len(float_args) >= 5:
             raise NotImplementedError()
 
-        asm.mov(RBX, RSP)
         stack_end = stack_end_offset() + 8
         if stack_end % 16 > 0:
             stack_end += 16 - (stack_end % 16)
-        asm.sub(RSP, Constant(stack_end, size=8))
-        asm.mov(RBP, RSP)
-        asm.sub(RSP, Constant(8, size=8))
+        asm.sub(RSP, Constant(stack_end+8, size=8))
 
         asm.call(insn.name)
-        asm.mov(RSP, RBX)
+
+        asm.mov(RSP, RBP)
 
     def literal_or_var(e: hir.Expression) -> Register | Constant | MemRef:
         if isinstance(e, hir.UnaryOperator):

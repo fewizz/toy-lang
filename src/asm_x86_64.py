@@ -83,7 +83,9 @@ XMM2 = Register('xmm2', 8)
 XMM3 = Register('xmm3', 8)
 
 RDI = Register('rdi', 8)
+EDI = Register('edi', 4)
 RSI = Register('rsi', 8)
+ESI = Register('esi', 4)
 
 RSP = Register('rsp', 8)
 RBP = Register('rbp', 8)

@@ -119,10 +119,12 @@ def interpret_function(ctx: Context, function: hir.DefinedFunction, args: list[A
             field: ctypes._CField = getattr(type(instance), expression.member_name)
             return element_type.from_buffer(instance, field.offset)
         elif isinstance(expression, hir.FunctionCall):
-            f = ctx.external_functions[expression.name]
             args = [interpret_expression(a) for a in expression.arguments]
-            result = f(*args)
-            return expression.return_tp(result)
+            f = next(f for f in ctx.hir.functions if f.name == expression.name)
+            if isinstance(f, hir.ExternalFunction):
+                return expression.return_tp(ctx.external_functions[f.name](*args))
+            else:
+                return interpret_function(ctx, f, args)
         elif isinstance(expression, hir.StructInstanceCreation):
             args = [interpret_expression(a) for a in expression.arguments]
             result = expression.tp(*args)
