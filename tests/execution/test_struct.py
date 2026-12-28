@@ -55,7 +55,7 @@ def test_struct(backend: Backend):
     '''), ctypes.c_int(45))
 
 
-def test_nested_struct(backend: Backend):
+def test_struct_with_nested_struct(backend: Backend):
     assert_ctypes_are_equal(backend.run('main', f'''
         i32s main() {{
             S s = S(1, 2i64u);
@@ -76,3 +76,41 @@ def test_nested_struct(backend: Backend):
         {S}
         {D}
     '''), ctypes.c_int(5))
+
+
+A = ('''
+    struct A {
+        i8s f0;
+        i16s[3] f1;
+        i32s f2;
+    }
+''')
+
+
+def test_struct_with_nested_array(backend: Backend):
+    assert_ctypes_are_equal(backend.run('main', f'''
+        i32s main() {{
+            A a = A(1i8s, [2i16s, 3i16s, 4i16s], 5i32s);
+            return (i32s) a.f0;
+        }}
+        {A}
+    '''), ctypes.c_int(1))
+
+    assert_ctypes_are_equal(backend.run('main', f'''
+        i32s main() {{
+            A a = A(1i8s, [2i16s, 3i16s, 4i16s], 5i32s);
+            return (i32s) (a.f1[0] + a.f1[1] + a.f1[2]);
+        }}
+        {A}
+    '''), ctypes.c_int(2 + 3 + 4))
+
+    assert_ctypes_are_equal(backend.run('main', f'''
+        i32s main() {{
+            A a = A(1i8s, [2i16s, 3i16s, 4i16s], 5i32s);
+            return
+                ((i32s) a.f0) +
+                ((i32s) (a.f1[0] + a.f1[1] + a.f1[2])) +
+                ((i32s) /*same type, cast should be skipped*/ a.f2);
+        }}
+        {A}
+    '''), ctypes.c_int(1 + 2 + 3 + 4 + 5))

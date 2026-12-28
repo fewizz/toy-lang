@@ -105,7 +105,11 @@ def st_function_to_hir(ctx: Context, function: st.DefinedFunction):
             return hir.UnaryOperator(op='&', operand=variables[s.variable_name])
         elif isinstance(s, st.Cast):
             expression_var = var_or_temp(parse_expression(s.expression))
-            return hir.Cast(expression_var, dst_type=get_c_type(s.dst_type, ctx))
+            assert isinstance(s.dst_type, st.BuiltinType)
+            if expression_var.result_type() is s.dst_type.ctype:
+                return expression_var
+            else:
+                return hir.Cast(expression_var, dst_type=get_c_type(s.dst_type, ctx))
         elif isinstance(s, st.PointerDereference):
             return hir.UnaryOperator(op='*', operand=variables[s.variable_name])
         elif isinstance(s, st.BinaryOp):

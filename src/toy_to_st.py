@@ -272,6 +272,9 @@ def parse_expression(
 ) -> st.Expression:
     try_skip_spaces_or_comments(cursor)
 
+    if string_literal := try_parse_string_literal(cursor):
+        return string_literal
+
     if cursor.try_pop('('):
         with cursor.checkpoint() as checkpoint:
             try:
@@ -281,58 +284,55 @@ def parse_expression(
             except (UnknownTypeException, ParsingException):
                 checkpoint.restore()
             else:
-                expression = parse_expression(cursor, structs)
+                expression = parse_expression(cursor, structs, left_op_precedence=-1)
                 return st.Cast(expression, dst_type=dst_type)
 
         expression = parse_expression(cursor, structs)
         try_skip_spaces_or_comments(cursor)
         cursor.pop(')')
-        return expression
 
-    if string_literal := try_parse_string_literal(cursor):
-        return string_literal
-
-    dereference = bool(cursor.try_pop('*'))
-    pointer = not dereference and bool(cursor.try_pop('&'))
-
-    if (number := try_parse_numberic_literal(cursor)) is not None:
-        expression = st.NumericLiteral(number)
-    elif cursor.try_pop('['):
-        elements = list[st.Expression]()
-
-        try_skip_spaces_or_comments(cursor)
-
-        while not cursor.try_pop(']'):
-            if elements:
-                cursor.pop(',')
-                try_skip_spaces_or_comments(cursor)
-
-            exp = parse_expression(cursor, structs)
-            elements.append(exp)
-            try_skip_spaces_or_comments(cursor)
-
-        expression = st.Array(elements=tuple(elements))
     else:
-        name = pop_identifier(cursor)
-        if cursor.try_pop('('):
-            args = list[st.Expression]()
+        dereference = bool(cursor.try_pop('*'))
+        pointer = not dereference and bool(cursor.try_pop('&'))
+
+        if (number := try_parse_numberic_literal(cursor)) is not None:
+            expression = st.NumericLiteral(number)
+        elif cursor.try_pop('['):
+            elements = list[st.Expression]()
+
             try_skip_spaces_or_comments(cursor)
-            while not cursor.try_pop(')'):
-                if args:
+
+            while not cursor.try_pop(']'):
+                if elements:
                     cursor.pop(',')
                     try_skip_spaces_or_comments(cursor)
 
                 exp = parse_expression(cursor, structs)
-                args.append(exp)
+                elements.append(exp)
                 try_skip_spaces_or_comments(cursor)
 
-            expression = st.FunctionCall(name=name, arguments=tuple(args))
+            expression = st.Array(elements=tuple(elements))
         else:
-            expression = st.VariableReference(name=name)
-            if dereference:
-                expression = st.PointerDereference(variable_name=expression.name)
-            elif pointer:
-                expression = st.VariablePointer(variable_name=expression.name)
+            name = pop_identifier(cursor)
+            if cursor.try_pop('('):
+                args = list[st.Expression]()
+                try_skip_spaces_or_comments(cursor)
+                while not cursor.try_pop(')'):
+                    if args:
+                        cursor.pop(',')
+                        try_skip_spaces_or_comments(cursor)
+
+                    exp = parse_expression(cursor, structs)
+                    args.append(exp)
+                    try_skip_spaces_or_comments(cursor)
+
+                expression = st.FunctionCall(name=name, arguments=tuple(args))
+            else:
+                expression = st.VariableReference(name=name)
+                if dereference:
+                    expression = st.PointerDereference(variable_name=expression.name)
+                elif pointer:
+                    expression = st.VariablePointer(variable_name=expression.name)
 
     try_skip_spaces_or_comments(cursor)
 

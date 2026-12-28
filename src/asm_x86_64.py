@@ -91,28 +91,28 @@ RSP = Register('rsp', 8)
 RBP = Register('rbp', 8)
 
 
-def get_a(bits: int):
-    if bits == 8:
+def get_a(size: int):
+    if size == 8:
         return RAX
-    if bits == 4:
+    if size == 4:
         return EAX
-    if bits == 2:
+    if size == 2:
         return AX
-    if bits == 1:
+    if size == 1:
         return AL
-    raise NotImplementedError(bits)
+    raise NotImplementedError(size)
 
 
-def get_b(bits: int):
-    if bits == 8:
+def get_b(size: int):
+    if size == 8:
         return RBX
-    if bits == 4:
+    if size == 4:
         return EBX
-    if bits == 2:
+    if size == 2:
         return BX
-    if bits == 1:
+    if size == 1:
         return BL
-    raise NotImplementedError(bits)
+    raise NotImplementedError(size)
 
 
 @dataclass

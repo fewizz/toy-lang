@@ -194,6 +194,8 @@ def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMBuilder
             src_size = ctypes.sizeof(src_type)
             dst_size = ctypes.sizeof(dst_type)
 
+            assert src.size == src_size, (src, src_type)
+
             a = get_a(src_size)
             b = get_b(dst_size)
 
@@ -226,9 +228,9 @@ def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMBuilder
 
         elif isinstance(e, hir.Array):
             data_offset = stack_alloc(ctypes.sizeof(e.element_type), e.length).rsp_offset
-            ptr_offset = stack_alloc(8).rsp_offset
             asm.mov(RAX, RSP)
             asm.sub(RAX, Constant(data_offset, size=8))
+            ptr_offset = stack_alloc(8).rsp_offset
             asm.mov(MemRef(RSP, -ptr_offset, size=8), RAX)
             return MemRef(RSP, -ptr_offset, size=8)
 
@@ -239,12 +241,20 @@ def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMBuilder
                 arg_var = literal_or_var(arg)
 
                 # Копирование
-                if issubclass(arg_type, ctypes.Structure):
+                if issubclass(arg_type, (ctypes.Structure, ctypes.Array)):
                     asm.mov(RBX, arg_var)  # Указатель
-                    assert ctypes.sizeof(arg_type) % 8 == 0
-                    for i in range(ctypes.sizeof(arg_type) // 8):
-                        asm.mov(RAX, MemRef(RBX, offset=i*8, size=8))
-                        asm.mov(MemRef(RSP, -instance_offset + field.offset + i*8, size=8), RAX)
+                    # assert ctypes.sizeof(arg_type) % 8 == 0, arg_type
+                    arg_size = ctypes.sizeof(arg_type)
+                    copied_size = 0
+                    while copied_size < arg_size:
+                        size = min(8, arg_size - copied_size)
+                        size = 1 << int(math.log2(size))
+                        assert size
+                        a = get_a(size)
+                        b = get_b(size)
+                        asm.mov(a, MemRef(RBX, offset=copied_size, size=size))
+                        asm.mov(MemRef(RSP, -instance_offset + field.offset + copied_size, size=size), a)
+                        copied_size += size
                 else:
                     if isinstance(arg_var, MemRef):
                         a = get_a(arg_var.size)
@@ -267,7 +277,7 @@ def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMBuilder
             instance_ptr_opnd = literal_or_var(e.variable)
             asm.mov(RAX, instance_ptr_opnd)
 
-            if issubclass(element_type, ctypes.Structure):
+            if issubclass(element_type, ctypes.Structure | ctypes.Array):
                 result_ptr_offset = stack_alloc(8).rsp_offset
                 asm.add(RAX, Constant(field.offset, 8))
                 result = MemRef(RSP, -result_ptr_offset, 8)
@@ -284,12 +294,14 @@ def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMBuilder
         elif isinstance(e, hir.ArrayAccess):
             array_opnd = literal_or_var(e.varialbe)
             index_opnd = literal_or_var(e.index)
-            dst_offset = stack_alloc(8).rsp_offset
 
             element_type = e.result_type()
             element_size = ctypes.sizeof(element_type)
+            assert element_size.bit_count() == 1  # power of 2
 
             b = get_b(index_opnd.size)
+            if b is not RBX:
+                asm.mov(RBX, Constant(0, size=8))
             asm.mov(b, index_opnd)
             asm.shl(RBX, int(math.log2(element_size)))
 
@@ -297,10 +309,12 @@ def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMBuilder
 
             asm.mov(RAX, array_opnd)
             asm.add(RAX, RBX)
-            asm.mov(RAX, MemRef(RAX, 0, size=8))
+            b = get_b(element_size)
+            asm.mov(b, MemRef(RAX, 0, size=element_size))
 
-            result = MemRef(RSP, -dst_offset, size=8)
-            asm.mov(result, RAX)
+            dst_offset = stack_alloc(element_size).rsp_offset
+            result = MemRef(RSP, -dst_offset, size=element_size)
+            asm.mov(result, b)
             return result
 
         elif isinstance(e, hir.FunctionCall):
@@ -375,18 +389,18 @@ def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMBuilder
                 struct_type = insn.variable.result_type()
                 assert issubclass(struct_type, ctypes.Structure)
                 field: ctypes._CField = getattr(struct_type, insn.member_name)
-                element_type = insn.value.result_type()
-                assert element_type is not None, insn
+                member_type = insn.value.result_type()
+                assert member_type is not None, insn
 
                 instance_ptr_opnd = literal_or_var(insn.variable)
                 value_opnd = literal_or_var(insn.value)
 
                 asm.mov(RAX, instance_ptr_opnd)
 
-                if issubclass(element_type, ctypes.Structure):
+                if issubclass(member_type, (ctypes.Structure, ctypes.Array)):
                     asm.mov(RBX, value_opnd)  # Указатель
-                    assert ctypes.sizeof(element_type) % 8 == 0
-                    for i in range(ctypes.sizeof(element_type) // 8):
+                    assert ctypes.sizeof(member_type) % 8 == 0
+                    for i in range(ctypes.sizeof(member_type) // 8):
                         asm.mov(RCX, MemRef(RBX, offset=i*8, size=8))
                         asm.mov(MemRef(RAX, field.offset + i*8, size=8), RCX)
                 else:

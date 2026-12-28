@@ -111,7 +111,7 @@ def interpret_expression(ctx: Context, expression: st.Expression, scopes: list[d
     elif isinstance(expression, st.BinaryOp):
         left = interpret_expression(ctx, expression.left, scopes)
         right = interpret_expression(ctx, expression.right, scopes)
-        assert type(left) is type(right)
+        assert type(left) is type(right), (type(left), type(right))
         assert isinstance(left, ctypes._SimpleCData), type(left)
         result_type = type(left)
         if expression.op == '+':
@@ -141,9 +141,12 @@ def interpret_expression(ctx: Context, expression: st.Expression, scopes: list[d
     elif isinstance(expression, st.Cast):
         value = interpret_expression(ctx, expression.expression, scopes)
         assert isinstance(expression.dst_type, st.BuiltinType)
-        ptr = ctypes.pointer(value)
-        ptr = ctypes.cast(ptr, ctypes.POINTER(get_c_type(expression.dst_type, ctx)))
-        return ptr.contents
+        assert isinstance(value, ctypes._SimpleCData)
+        return expression.dst_type.ctype(value.value)
+
+        # ptr = ctypes.pointer(value)
+        # ptr = ctypes.cast(ptr, ctypes.POINTER(get_c_type(expression.dst_type, ctx)))
+        # return ptr.contents
 
     elif isinstance(expression, st.FunctionCall):
         external_function = ctx.external_functions.get(expression.name)
