@@ -115,11 +115,17 @@ def try_skip_spaces_or_comments(cursor: SrcCursor):
 
             cursor.try_pop_while(on_char)
             cursor.pop('/')
+            return True
+        else:
+            return False
 
     def try_skip_line_comment():
         if cursor.try_pop('//'):
             cursor.try_pop_while(lambda char: char != '\n')
             cursor.pop('\n')
+            return True
+        else:
+            return False
 
     def try_skip_whitespaces():
         return cursor.try_pop_while(lambda char: char in string.whitespace)

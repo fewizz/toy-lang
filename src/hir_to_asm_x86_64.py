@@ -183,9 +183,7 @@ def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMBuilder
                 asm.mov(a, src)
                 asm.movsx(b, a)
             elif src_bytes > dst_bytes:
-                b_big = get_b(src_bytes*8)
-                asm.mov(b_big, Constant(0, b_big.size))
-                asm.mov(b, a)
+                asm.mov(get_b(src_bytes*8), src)
             else:
                 raise RuntimeError()
 
@@ -223,17 +221,27 @@ def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMBuilder
                 a = get_a(arg_var.size_bits())
                 asm.mov(a, arg_var)
                 asm.mov(MemRef(RSP, -instance_offset + field.offset, arg_var.size), a)
-            return MemRef(RSP, -instance_offset, OperandSize(64))
+            ptr_dst = stack_alloc(8).rsp_offset
+            asm.mov(RAX, RSP)
+            asm.sub(RAX, Constant(instance_offset, OperandSize(64)))
+            result = MemRef(RSP, -ptr_dst, OperandSize(64))
+            asm.mov(result, RAX)
+            return result
 
         elif isinstance(e, hir.StructMemberAccess):
-            struct_type = e.varialbe.result_type()
+            struct_type = e.variable.result_type()
             assert issubclass(struct_type, ctypes.Structure)
             field: ctypes._CField = getattr(struct_type, e.member_name)
 
-            instance_opnd = literal_or_var(e.varialbe)
-            assert isinstance(instance_opnd, MemRef)
-
-            return MemRef(RSP, instance_opnd.offset + field.offset, OperandSize(field.size*8))
+            instance_ptr_opnd = literal_or_var(e.variable)
+            asm.mov(RAX, instance_ptr_opnd)
+            value_size_bytes = ctypes.sizeof(e.result_type())
+            result_offset = stack_alloc(value_size_bytes).rsp_offset
+            b = get_b(value_size_bytes*8)
+            asm.mov(b, MemRef(RAX, field.offset, OperandSize(value_size_bytes*8)))
+            result = MemRef(RSP, -result_offset, OperandSize(value_size_bytes*8))
+            asm.mov(result, b)
+            return result
 
         elif isinstance(e, hir.ArrayAccess):
             array_opnd = literal_or_var(e.varialbe)
@@ -332,6 +340,20 @@ def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMBuilder
                 asm.mov(MemRef(RAX, 0, OperandSize(element_size_bits)), bx)
             elif isinstance(insn, hir.FunctionCall | hir.ProcedureCall):
                 function_call(insn)
+            elif isinstance(insn, hir.StructMemberAssignment):
+                struct_type = insn.variable.result_type()
+                assert issubclass(struct_type, ctypes.Structure)
+                field: ctypes._CField = getattr(struct_type, insn.member_name)
+
+                instance_ptr_opnd = literal_or_var(insn.variable)
+                value_opnd = literal_or_var(insn.value)
+
+                asm.mov(RAX, instance_ptr_opnd)
+
+                value_size_bytes = ctypes.sizeof(insn.value.result_type())
+                b = get_b(value_size_bytes*8)
+                asm.mov(b, value_opnd)
+                asm.mov(MemRef(RAX, field.offset, OperandSize(value_size_bytes*8)), b)
             else:
                 raise NotImplementedError(type(insn))
 

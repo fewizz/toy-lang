@@ -224,6 +224,16 @@ def st_function_to_hir(ctx: Context, function: st.DefinedFunction):
                     variable=variable,
                     value=value
                 ))
+            elif isinstance(s.dst_expression, st.StructMemberAccess):
+                var = s.dst_expression.variable
+                assert isinstance(var, st.VariableReference)
+                variable = variables[var.name]
+                value = var_or_literal(parse_expression(s.value_expression))
+                base_block.instructions.append(hir.StructMemberAssignment(
+                    variable=variable,
+                    member_name=s.dst_expression.member_name,
+                    value=value
+                ))
             else:
                 raise NotImplementedError(type(s.dst_expression))
         elif isinstance(s, st.FunctionCall):

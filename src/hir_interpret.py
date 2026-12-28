@@ -22,7 +22,7 @@ def interpret_hir(h: hir.Hir, entrypoint: str, args: list[Any], libraries: list[
         lib_name: ctypes.CDLL(lib_name) for lib_name in libraries
     }
 
-    def load_extern_function(f: hir.ExternalFunction) -> ctypes._NamedFuncPointer:
+    def load_extern_function(f: hir.ExternalFunction) -> 'ctypes._NamedFuncPointer':
         for lib in loaded_libraries.values():
             try:
                 ef = getattr(lib, f.name)
@@ -113,7 +113,7 @@ def interpret_function(ctx: Context, function: hir.DefinedFunction, args: list[A
             assert isinstance(index, ctypes.c_int32)
             return array._type_(array[index.value])
         elif isinstance(expression, hir.StructMemberAccess):
-            instance = interpret_expression(expression.varialbe)
+            instance = interpret_expression(expression.variable)
             assert isinstance(instance, ctypes.Structure)
             return expression.result_type()(getattr(instance, expression.member_name))
         elif isinstance(expression, hir.FunctionCall):
@@ -125,6 +125,9 @@ def interpret_function(ctx: Context, function: hir.DefinedFunction, args: list[A
             args = [interpret_expression(a) for a in expression.arguments]
             result = expression.tp(*args)
             return result
+        elif isinstance(expression, hir.Cast):
+            value = interpret_expression(expression.expression)
+            return expression.dst_type(value.value)
         else:
             raise NotImplementedError(type(expression))
 
@@ -155,6 +158,10 @@ def interpret_function(ctx: Context, function: hir.DefinedFunction, args: list[A
                     ctx.external_functions[f.name](*args)
                 else:
                     interpret_function(ctx, f, args)
+            elif isinstance(insn, hir.StructMemberAssignment):
+                object_instance = interpret_expression(insn.variable)
+                value = interpret_expression(insn.value)
+                setattr(object_instance, insn.member_name, value)
             else:
                 raise NotImplementedError(type(insn))
 

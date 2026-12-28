@@ -25,7 +25,7 @@ def format_expression(expression: hir.Expression) -> str:
         args_str = ', '.join(format_expression(a) for a in expression.arguments)
         return f'{expression.tp}({args_str})'
     if isinstance(expression, hir.StructMemberAccess):
-        return f'{format_expression(expression.varialbe)}.{expression.member_name}'
+        return f'{format_expression(expression.variable)}.{expression.member_name}'
     raise NotImplementedError(type(expression))
 
 
@@ -39,6 +39,8 @@ def format_instruction(instruction: hir.Instruction):
         return f'{instruction.variable}[{format_expression(instruction.index)}] = {format_expression(instruction.value)}'  # noqa
     elif isinstance(instruction, hir.PointerAssignment):
         return f'*{instruction.variable} = {format_expression(instruction.value)}'
+    elif isinstance(instruction, hir.StructMemberAssignment):
+        return f'{instruction.variable}.{instruction.member_name} = {format_expression(instruction.value)}'
     else:
         raise NotImplementedError(type(instruction))
 

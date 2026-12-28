@@ -69,12 +69,6 @@ class Cast(Expression):
     dst_type: 'Type'
 
 
-# @dataclass
-# class InstanceCreation(Expression):
-#     args: list[Expression]
-#     dst_type: 'StructType'
-
-
 @dataclass
 class VariableDefinition(Statement):
     type: 'Type'

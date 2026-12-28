@@ -8,7 +8,6 @@ from dataclasses import dataclass
 class Context():
     ast: st.AST
     external_functions: 'dict[str, ctypes._NamedFuncPointer]'
-    # structures: dict[str, type[ctypes.Structure]]
     types: dict[st.Type, type[ctypes._SimpleCData | ctypes.Array | ctypes.Structure]]
 
 
@@ -39,7 +38,7 @@ def get_c_type(type: st.Type, ctx: Context) -> type[ctypes._SimpleCData | ctypes
 def interpret_ast(ast: st.AST, entrypoint: str = 'main'):
     libc = ctypes.CDLL('libc.so.6')
 
-    def load_extern_function(f: st.ExternalFunction) -> ctypes._NamedFuncPointer:
+    def load_extern_function(f: st.ExternalFunction) -> 'ctypes._NamedFuncPointer':
         ef = getattr(libc, f.name)
         ef.argtypes = [p.type for p in f.parameters]
         return ef
@@ -48,17 +47,6 @@ def interpret_ast(ast: st.AST, entrypoint: str = 'main'):
         f.name: load_extern_function(f)
         for f in ast.functions if isinstance(f, st.ExternalFunction)
     }
-
-    # types = dict[st.Type, ctypes._SimpleCData]()
-
-    # structures = dict[str, type[ctypes.Structure]]()
-    # for s in ast.structs:
-    #     class S(ctypes.Structure):
-    #         _fields_ = [
-    #             f for f in s.data_members
-    #         ]
-
-    #     structures[s.name] = S
 
     ctx = Context(ast, external_functions, types=dict())
 
@@ -186,15 +174,16 @@ def interpret_expression(ctx: Context, expression: st.Expression, scopes: list[d
         assert isinstance(index, ctypes.c_int32)
 
         element_type = array._type_
-        element_ptr = ctypes.pointer(element_type.from_buffer(array, ctypes.sizeof(element_type)*index.value))
-
-        return element_ptr.contents
+        return element_type.from_buffer(array, ctypes.sizeof(element_type)*index.value)
 
     elif isinstance(expression, st.StructMemberAccess):
-        object = interpret_expression(ctx, expression.variable, scopes)
-        assert isinstance(object, ctypes.Structure)
-        result_type = next(f[1] for f in object._fields_ if f[0] == expression.member_name)
-        return result_type(getattr(object, expression.member_name))
+        object_instance = interpret_expression(ctx, expression.variable, scopes)
+        assert isinstance(object_instance, ctypes.Structure)
+
+        member_type = next(f[1] for f in object_instance._fields_ if f[0] == expression.member_name)
+        member_info: ctypes._CField = getattr(type(object_instance), expression.member_name)
+
+        return member_type.from_buffer(object_instance, member_info.offset)
 
     else:
         raise NotImplementedError(type(expression))
