@@ -1,14 +1,6 @@
 from abc import ABC, abstractmethod
-from enum import Enum
 from dataclasses import dataclass
 from typing import override
-
-
-class OperandSize(Enum):
-    _64 = 64
-    _32 = 32
-    _16 = 16
-    _8 = 8
 
 
 class Operand(ABC):
@@ -17,57 +9,42 @@ class Operand(ABC):
     def to_asm(self) -> str:
         ...
 
-    @abstractmethod
-    def size_bits(self) -> int:
-        ...
-
-    def size_bytes(self) -> int:
-        return self.size_bits() // 8
-
 
 @dataclass
 class Register(Operand):
-    size: OperandSize
-    register: str
+    name: str
+    size: int
 
     @override
     def to_asm(self) -> str:
-        return self.register
-
-    @override
-    def size_bits(self) -> int:
-        return self.size.value
+        return self.name
 
 
 @dataclass
 class Constant(Operand):
     value: int
-    size: OperandSize
+    size: int
 
     @override
     def to_asm(self) -> str:
         return str(self.value)
-
-    @override
-    def size_bits(self) -> int:
-        return self.size.value
 
 
 @dataclass
 class MemRef(Operand):
     operand: Register
     offset: int
-    size: OperandSize
+    size: int
 
     @override
     def to_asm(self) -> str:
-        if self.size.value == 64:
+        if self.size == 8:
             size_str = 'QWORD'
-        elif self.size.value == 32:
+        elif self.size == 4:
             size_str = 'DWORD'
-        elif self.size.value == 16:
+        elif self.size == 2:
             size_str = 'WORD'
-        elif self.size.value == 8:
+        elif self.size == 1:
             size_str = 'BYTE'
         else:
             raise NotImplementedError(self.size)
@@ -80,66 +57,58 @@ class MemRef(Operand):
 
         return f'{size_str} [{self.operand.to_asm()}{offset_str}]'
 
-    @override
-    def size_bits(self) -> int:
-        return self.size.value
 
-    # @override
-    # def __str__(self) -> str:
-    #     return self.to_asm()
+RAX = Register('rax', 8)
+EAX = Register('eax', 4)
+AX = Register('ax', 2)
+AL = Register('al', 1)
 
+RBX = Register('rbx', 8)
+EBX = Register('ebx', 4)
+BX = Register('bx', 2)
+BL = Register('bl', 1)
 
-RAX = Register(OperandSize(64), 'rax')
-EAX = Register(OperandSize(32), 'eax')
-AX = Register(OperandSize(16), 'ax')
-AL = Register(OperandSize(8), 'al')
+RCX = Register('rcx', 8)
+ECX = Register('ecx', 4)
 
-RBX = Register(OperandSize(64), 'rbx')
-EBX = Register(OperandSize(32), 'ebx')
-BX = Register(OperandSize(16), 'bx')
-BL = Register(OperandSize(8), 'bl')
+RDX = Register('rdx', 8)
+EDX = Register('edx', 4)
 
-RCX = Register(OperandSize(64), 'rcx')
-ECX = Register(OperandSize(32), 'ecx')
+R8 = Register('r8', 8)
+R9 = Register('r9', 8)
 
-RDX = Register(OperandSize(64), 'rdx')
-EDX = Register(OperandSize(32), 'edx')
+XMM0 = Register('xmm0', 8)
+XMM1 = Register('xmm1', 8)
+XMM2 = Register('xmm2', 8)
+XMM3 = Register('xmm3', 8)
 
-R8 = Register(OperandSize(64), 'r8')
-R9 = Register(OperandSize(64), 'r9')
+RDI = Register('rdi', 8)
+RSI = Register('rsi', 8)
 
-XMM0 = Register(OperandSize(64), 'xmm0')
-XMM1 = Register(OperandSize(64), 'xmm1')
-XMM2 = Register(OperandSize(64), 'xmm2')
-XMM3 = Register(OperandSize(64), 'xmm3')
-
-RDI = Register(OperandSize(64), 'rdi')
-RSI = Register(OperandSize(64), 'rsi')
-
-RSP = Register(OperandSize(64), 'rsp')
-RBP = Register(OperandSize(64), 'rbp')
+RSP = Register('rsp', 8)
+RBP = Register('rbp', 8)
 
 
 def get_a(bits: int):
-    if bits == 64:
-        return RAX
-    if bits == 32:
-        return EAX
-    if bits == 16:
-        return AX
     if bits == 8:
+        return RAX
+    if bits == 4:
+        return EAX
+    if bits == 2:
+        return AX
+    if bits == 1:
         return AL
     raise NotImplementedError()
 
 
 def get_b(bits: int):
-    if bits == 64:
-        return RBX
-    if bits == 32:
-        return EBX
-    if bits == 16:
-        return BX
     if bits == 8:
+        return RBX
+    if bits == 4:
+        return EBX
+    if bits == 2:
+        return BX
+    if bits == 1:
         return BL
     raise NotImplementedError()
 
