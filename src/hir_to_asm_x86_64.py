@@ -214,12 +214,23 @@ def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMBuilder
 
         elif isinstance(e, hir.StructInstanceCreation):
             instance_offset = stack_alloc(ctypes.sizeof(e.tp)).rsp_offset
-            for arg, arg_name in zip(e.arguments, [f[0] for f in e.tp._fields_]):
+            for arg, (arg_name, arg_type) in zip(e.arguments, [(f[0], f[1]) for f in e.tp._fields_]):
                 field: ctypes._CField = getattr(e.tp, arg_name)
                 arg_var = literal_or_var(arg)
-                a = get_a(arg_var.size)
-                asm.mov(a, arg_var)
-                asm.mov(MemRef(RSP, -instance_offset + field.offset, arg_var.size), a)
+
+                # Копирование
+                if issubclass(arg_type, ctypes.Structure):
+                    asm.mov(RBX, arg_var)  # Указатель
+                    assert ctypes.sizeof(arg_type) % 8 == 0
+                    for i in range(ctypes.sizeof(arg_type) // 8):
+                        asm.mov(RAX, MemRef(RBX, offset=i*8, size=8))
+                        asm.mov(MemRef(RSP, -instance_offset + field.offset + i*8, size=8), RAX)
+                else:
+                    if isinstance(arg_var, MemRef):
+                        a = get_a(arg_var.size)
+                        asm.mov(a, arg_var)
+                        arg_var = a
+                    asm.mov(MemRef(RSP, -instance_offset + field.offset, arg_var.size), arg_var)
             ptr_dst = stack_alloc(8).rsp_offset
             asm.mov(RAX, RSP)
             asm.sub(RAX, Constant(instance_offset, size=8))
@@ -231,16 +242,24 @@ def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMBuilder
             struct_type = e.variable.result_type()
             assert issubclass(struct_type, ctypes.Structure)
             field: ctypes._CField = getattr(struct_type, e.member_name)
+            element_type = e.result_type()
 
             instance_ptr_opnd = literal_or_var(e.variable)
             asm.mov(RAX, instance_ptr_opnd)
-            value_size = ctypes.sizeof(e.result_type())
-            result_offset = stack_alloc(value_size).rsp_offset
-            b = get_b(value_size)
-            asm.mov(b, MemRef(RAX, field.offset, value_size))
-            result = MemRef(RSP, -result_offset, value_size)
-            asm.mov(result, b)
-            return result
+
+            if issubclass(element_type, ctypes.Structure):
+                result_ptr_offset = stack_alloc(8).rsp_offset
+                asm.add(RAX, Constant(field.offset, 8))
+                result = MemRef(RSP, -result_ptr_offset, 8)
+                asm.mov(result, RAX)
+                return result
+            else:
+                result_offset = stack_alloc(field.size).rsp_offset
+                b = get_b(field.size)
+                asm.mov(b, MemRef(RAX, field.offset, field.size))
+                result = MemRef(RSP, -result_offset, field.size)
+                asm.mov(result, b)
+                return result
 
         elif isinstance(e, hir.ArrayAccess):
             array_opnd = literal_or_var(e.varialbe)

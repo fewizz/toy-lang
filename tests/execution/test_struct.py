@@ -54,12 +54,12 @@ def test_struct(backend: Backend):
         {S}
     '''), ctypes.c_int(45))
 
-    # assert_ctypes_are_equal(backend.run('main', f'''
-    #     i32s main() {{
-    #         S s = S(1, 2i64u);
-    #         D d = D(3, s);
-    #         return d.s.v0;
-    #     }}
-    #     {S}
-    #     {D}
-    # '''), ctypes.c_int(1))
+    assert_ctypes_are_equal(backend.run('main', f'''
+        i32s main() {{
+            S s = S(1, 2i64u);
+            D d = D(3, s);
+            return d.s.v0;
+        }}
+        {S}
+        {D}
+    '''), ctypes.c_int(1))
