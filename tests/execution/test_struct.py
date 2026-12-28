@@ -54,6 +54,8 @@ def test_struct(backend: Backend):
         {S}
     '''), ctypes.c_int(45))
 
+
+def test_nested_struct(backend: Backend):
     assert_ctypes_are_equal(backend.run('main', f'''
         i32s main() {{
             S s = S(1, 2i64u);
@@ -63,3 +65,14 @@ def test_struct(backend: Backend):
         {S}
         {D}
     '''), ctypes.c_int(1))
+
+    assert_ctypes_are_equal(backend.run('main', f'''
+        i32s main() {{
+            S s = S(1, 2i64u);
+            D d = D(3, s);
+            d.s = S(5, 6i64u);
+            return d.s.v0;
+        }}
+        {S}
+        {D}
+    '''), ctypes.c_int(5))

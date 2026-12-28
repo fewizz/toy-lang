@@ -231,6 +231,9 @@ def interpret_statements(ctx: Context, statements: list[st.Statement], scopes: l
 
             if isinstance(var, ctypes._SimpleCData):
                 var.value = value.value
+            elif isinstance(var, ctypes.Structure):
+                for v in var._fields_:
+                    setattr(var, v[0], getattr(value, v[0]))
             else:
                 raise NotImplementedError(type(var))
 

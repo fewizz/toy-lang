@@ -98,7 +98,7 @@ def get_a(bits: int):
         return AX
     if bits == 1:
         return AL
-    raise NotImplementedError()
+    raise NotImplementedError(bits)
 
 
 def get_b(bits: int):
@@ -110,7 +110,7 @@ def get_b(bits: int):
         return BX
     if bits == 1:
         return BL
-    raise NotImplementedError()
+    raise NotImplementedError(bits)
 
 
 @dataclass

@@ -355,16 +355,24 @@ def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMBuilder
                 struct_type = insn.variable.result_type()
                 assert issubclass(struct_type, ctypes.Structure)
                 field: ctypes._CField = getattr(struct_type, insn.member_name)
+                element_type = insn.value.result_type()
+                assert element_type is not None, insn
 
                 instance_ptr_opnd = literal_or_var(insn.variable)
                 value_opnd = literal_or_var(insn.value)
 
                 asm.mov(RAX, instance_ptr_opnd)
 
-                value_size = ctypes.sizeof(insn.value.result_type())
-                b = get_b(value_size)
-                asm.mov(b, value_opnd)
-                asm.mov(MemRef(RAX, field.offset, value_size), b)
+                if issubclass(element_type, ctypes.Structure):
+                    asm.mov(RBX, value_opnd)  # Указатель
+                    assert ctypes.sizeof(element_type) % 8 == 0
+                    for i in range(ctypes.sizeof(element_type) // 8):
+                        asm.mov(RCX, MemRef(RBX, offset=i*8, size=8))
+                        asm.mov(MemRef(RAX, field.offset + i*8, size=8), RCX)
+                else:
+                    b = get_b(field.size)
+                    asm.mov(b, value_opnd)
+                    asm.mov(MemRef(RAX, field.offset, field.size), b)
             else:
                 raise NotImplementedError(type(insn))
 

@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from typing import Generator, Any, override
 
 
-class Expression:
+class Expression(ABC):
 
     @abstractmethod
     def result_type(self) -> 'type[ctypes._SimpleCData[Any] | ctypes._Pointer[Any] | ctypes.Array[Any] | ctypes.Structure]':  # noqa
@@ -62,6 +62,14 @@ class Array(Expression):
         tp = self.tp._type_
         assert issubclass(tp, ctypes._SimpleCData)  # type: ignore
         return tp  # type: ignore
+
+    @override
+    def variable_refs(self) -> Generator['Variable', None, None]:
+        raise NotImplementedError()
+
+    @override
+    def replace_variable_ref(self, a: 'Variable', b: 'Variable') -> None:
+        raise NotImplementedError()
 
 
 @dataclass
@@ -238,6 +246,10 @@ class FunctionCall(ProcedureCall, Expression):
 class StructInstanceCreation(Expression):
     tp: type[ctypes.Structure]
     arguments: list[Literal | Variable]
+
+    @override
+    def result_type(self):
+        return self.tp
 
     @override
     def variable_refs(self) -> Generator[Variable, None, None]:
