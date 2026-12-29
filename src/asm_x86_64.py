@@ -1,6 +1,7 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import override
+from contextlib import AbstractContextManager
 
 
 class Operand(ABC):
@@ -130,15 +131,7 @@ def get_c(size: int):
 
 
 @dataclass
-class x86_64_ASMBuilder(ABC):
-
-    @abstractmethod
-    def function(self, name: str) -> None:
-        raise NotImplementedError()
-
-    @abstractmethod
-    def external_function(self, name: str) -> None:
-        raise NotImplementedError()
+class x86_64_ASMFunctionBuilder(ABC):
 
     @abstractmethod
     def label(self, name: str) -> None:
@@ -218,6 +211,22 @@ class x86_64_ASMBuilder(ABC):
 
     @abstractmethod
     def syscall(self) -> None:
+        raise NotImplementedError()
+
+    @abstractmethod
+    def build(self) -> list[str]:
+        raise NotImplementedError()
+
+
+@dataclass
+class x86_64_ASMBuilder(ABC):
+
+    @abstractmethod
+    def external_function(self, name: str) -> None:
+        raise NotImplementedError()
+
+    @abstractmethod
+    def function(self, name) -> AbstractContextManager[x86_64_ASMFunctionBuilder]:
         raise NotImplementedError()
 
     @abstractmethod

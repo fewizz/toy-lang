@@ -18,9 +18,7 @@ def ctype_is_int(type: type[Any]):
     )
 
 
-def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMBuilder):
-    asm.function(f.name)
-
+def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMFunctionBuilder):
     @dataclass
     class StackAllocInfo:
         rsp_offset: int
@@ -449,11 +447,12 @@ def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMBuilder
 
 def hir_to_asm(h: hir.Hir, asm: asm_x86_64.x86_64_ASMBuilder) -> str:
 
-    for f in h.functions:
-        if isinstance(f, hir.ExternalFunction):
-            asm.external_function(f.name)
+    for function in h.functions:
+        if isinstance(function, hir.ExternalFunction):
+            asm.external_function(function.name)
             continue
 
-        translate_function(f, asm)
+        with asm.function(function.name) as function_asm:
+            translate_function(function, function_asm)
 
     return asm.build()

@@ -1,6 +1,98 @@
 from dataclasses import dataclass, field
 from typing import override
-from asm_x86_64 import x86_64_ASMBuilder, Register, Constant, MemRef
+from contextlib import contextmanager
+
+from asm_x86_64 import x86_64_ASMBuilder, x86_64_ASMFunctionBuilder, Register, Constant, MemRef
+
+
+@dataclass
+class x86_64_ASMFunctionBuilderNASM(x86_64_ASMFunctionBuilder):
+
+    _lines: list[str] = field(default_factory=list)
+
+    @override
+    def label(self, name: str):
+        self._lines.append(f'{name}:')
+
+    @override
+    def comment(self, text: str):
+        self._lines.append(f'  ; {text}')
+
+    @override
+    def cmp(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef):
+        self._lines.append(f'  cmp {a.to_asm()}, {b.to_asm()}')
+
+    @override
+    def set_ne(self, v: str):
+        self._lines.append(f'  setne {v}')
+
+    @override
+    def set_e(self, v: str):
+        self._lines.append(f'  sete {v}')
+
+    @override
+    def set_l(self, v: str):
+        self._lines.append(f'  setl {v}')
+
+    @override
+    def jge(self, v: str):
+        self._lines.append(f'  jge {v}')
+
+    @override
+    def jmp(self, v: str):
+        self._lines.append(f'  jmp {v}')
+
+    @override
+    def add(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef):
+        self._lines.append(f'  add {a.to_asm()}, {b.to_asm()}')
+
+    @override
+    def addss(self, a: Register, b: Register | MemRef) -> None:
+        self._lines.append(f'  addss {a.to_asm()}, {b.to_asm()}')
+
+    @override
+    def addsd(self, a: Register, b: Register | MemRef) -> None:
+        self._lines.append(f'  addsd {a.to_asm()}, {b.to_asm()}')
+
+    @override
+    def sub(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef):
+        self._lines.append(f'  sub {a.to_asm()}, {b.to_asm()}')
+
+    @override
+    def shl(self, v: Register | Constant | MemRef, shift: int):
+        self._lines.append(f'  shl {v.to_asm()}, {shift}')
+
+    @override
+    def mov(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef):
+        self._lines.append(f'  mov {a.to_asm()}, {b.to_asm()}')
+
+    @override
+    def movd(self, a: Register | MemRef, b: Register | MemRef):
+        self._lines.append(f'  movd {a.to_asm()}, {b.to_asm()}')
+
+    @override
+    def movq(self, a: Register | MemRef, b: Register | MemRef):
+        self._lines.append(f'  movq {a.to_asm()}, {b.to_asm()}')
+
+    @override
+    def movsx(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef):
+        self._lines.append(f'  movsx {a.to_asm()}, {b.to_asm()}')
+
+    @override
+    def ret(self):
+        self._lines.append('  ret')
+
+    @override
+    def call(self, function_name: str):
+        self._lines.append(f'  call {function_name}')
+
+    @override
+    def syscall(self):
+        self._lines.append('  syscall')
+
+    @override
+    def build(self) -> list[str]:
+        return self._lines
 
 
 @dataclass
@@ -9,117 +101,19 @@ class x86_64_ASMBuilderNASM(x86_64_ASMBuilder):
     _functions: dict[str, list[str]] = field(default_factory=dict)
     _external_functions: list[str] = field(default_factory=list)
 
-    _current_function: list[str] | None = field(default=None)
-
     @override
+    @contextmanager
     def function(self, name: str):
         insns = list[str]()
         self._functions[name] = insns
         self._current_function = insns
+        function_builder = x86_64_ASMFunctionBuilderNASM()
+        yield function_builder
+        self._functions[name] = function_builder.build()
 
     @override
     def external_function(self, name: str):
         self._external_functions.append(name)
-
-    @override
-    def label(self, name: str):
-        assert self._current_function is not None
-        self._current_function.append(f'{name}:')
-
-    @override
-    def comment(self, text: str):
-        assert self._current_function is not None
-        self._current_function.append(f'  ; {text}')
-
-    @override
-    def cmp(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef):
-        assert self._current_function is not None
-        self._current_function.append(f'  cmp {a.to_asm()}, {b.to_asm()}')
-
-    @override
-    def set_ne(self, v: str):
-        assert self._current_function is not None
-        self._current_function.append(f'  setne {v}')
-
-    @override
-    def set_e(self, v: str):
-        assert self._current_function is not None
-        self._current_function.append(f'  sete {v}')
-
-    @override
-    def set_l(self, v: str):
-        assert self._current_function is not None
-        self._current_function.append(f'  setl {v}')
-
-    @override
-    def jge(self, v: str):
-        assert self._current_function is not None
-        self._current_function.append(f'  jge {v}')
-
-    @override
-    def jmp(self, v: str):
-        assert self._current_function is not None
-        self._current_function.append(f'  jmp {v}')
-
-    @override
-    def add(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef):
-        assert self._current_function is not None
-        self._current_function.append(f'  add {a.to_asm()}, {b.to_asm()}')
-
-    @override
-    def addss(self, a: Register, b: Register | MemRef) -> None:
-        assert self._current_function is not None
-        self._current_function.append(f'  addss {a.to_asm()}, {b.to_asm()}')
-
-    @override
-    def addsd(self, a: Register, b: Register | MemRef) -> None:
-        assert self._current_function is not None
-        self._current_function.append(f'  addsd {a.to_asm()}, {b.to_asm()}')
-
-    @override
-    def sub(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef):
-        assert self._current_function is not None
-        self._current_function.append(f'  sub {a.to_asm()}, {b.to_asm()}')
-
-    @override
-    def shl(self, v: Register | Constant | MemRef, shift: int):
-        assert self._current_function is not None
-        self._current_function.append(f'  shl {v.to_asm()}, {shift}')
-
-    @override
-    def mov(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef):
-        assert self._current_function is not None
-        self._current_function.append(f'  mov {a.to_asm()}, {b.to_asm()}')
-
-    @override
-    def movd(self, a: Register | MemRef, b: Register | MemRef):
-        assert self._current_function is not None
-        self._current_function.append(f'  movd {a.to_asm()}, {b.to_asm()}')
-
-    @override
-    def movq(self, a: Register | MemRef, b: Register | MemRef):
-        assert self._current_function is not None
-        self._current_function.append(f'  movq {a.to_asm()}, {b.to_asm()}')
-
-    @override
-    def movsx(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef):
-        assert self._current_function is not None
-        self._current_function.append(f'  movsx {a.to_asm()}, {b.to_asm()}')
-
-    @override
-    def ret(self):
-        assert self._current_function is not None
-        self._current_function.append('  ret')
-
-    @override
-    def call(self, function_name: str):
-        assert self._current_function is not None
-        self._current_function.append(f'  call {function_name}')
-
-    @override
-    def syscall(self):
-        assert self._current_function is not None
-        self._current_function.append('  syscall')
 
     @override
     def build(self):
