@@ -70,6 +70,8 @@ BL = Register('bl', 1)
 
 RCX = Register('rcx', 8)
 ECX = Register('ecx', 4)
+CX = Register('cx', 2)
+CL = Register('cl', 1)
 
 RDX = Register('rdx', 8)
 EDX = Register('edx', 4)
@@ -112,6 +114,18 @@ def get_b(size: int):
         return BX
     if size == 1:
         return BL
+    raise NotImplementedError(size)
+
+
+def get_c(size: int):
+    if size == 8:
+        return RCX
+    if size == 4:
+        return ECX
+    if size == 2:
+        return CX
+    if size == 1:
+        return CL
     raise NotImplementedError(size)
 
 

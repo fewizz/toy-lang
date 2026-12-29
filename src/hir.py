@@ -245,7 +245,6 @@ class FunctionCall(ProcedureCall, Expression):
 @dataclass
 class StructInstanceCreation(Expression):
     tp: type[ctypes.Structure]
-    arguments: list[Literal | Variable]
 
     @override
     def result_type(self):

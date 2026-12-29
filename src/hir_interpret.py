@@ -126,8 +126,7 @@ def interpret_function(ctx: Context, function: hir.DefinedFunction, args: list[A
             else:
                 return interpret_function(ctx, f, args)
         elif isinstance(expression, hir.StructInstanceCreation):
-            args = [interpret_expression(a) for a in expression.arguments]
-            result = expression.tp(*args)
+            result = expression.tp()
             return result
         elif isinstance(expression, hir.Cast):
             value = interpret_expression(expression.expression)

@@ -4,7 +4,7 @@ import asm_x86_64
 import hir_format
 import math
 from asm_x86_64 import (
-    RAX, EAX, RBX, RDI, RSP, RBP, RSI, RDX, RCX, XMM0, XMM1, XMM2, XMM3, R8, R9, get_a, get_b,
+    RAX, EAX, RBX, RDI, RSP, RBP, RSI, RDX, RCX, XMM0, XMM1, XMM2, XMM3, R8, R9, get_a, get_b, get_c,
     MemRef, Constant, Register
 )
 from typing import Any
@@ -272,31 +272,6 @@ def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMBuilder
 
         elif isinstance(e, hir.StructInstanceCreation):
             instance_offset = stack_alloc(ctypes.sizeof(e.tp)).rsp_offset
-            for arg, (arg_name, arg_type) in zip(e.arguments, [(f[0], f[1]) for f in e.tp._fields_]):
-                field: ctypes._CField = getattr(e.tp, arg_name)
-                arg_var = literal_or_var(arg)
-
-                # Копирование
-                if issubclass(arg_type, (ctypes.Structure, ctypes.Array)):
-                    asm.mov(RBX, arg_var)  # Указатель
-                    # assert ctypes.sizeof(arg_type) % 8 == 0, arg_type
-                    arg_size = ctypes.sizeof(arg_type)
-                    copied_size = 0
-                    while copied_size < arg_size:
-                        size = min(8, arg_size - copied_size)
-                        size = 1 << int(math.log2(size))
-                        assert size
-                        a = get_a(size)
-                        b = get_b(size)
-                        asm.mov(a, MemRef(RBX, offset=copied_size, size=size))
-                        asm.mov(MemRef(RSP, -instance_offset + field.offset + copied_size, size=size), a)
-                        copied_size += size
-                else:
-                    if isinstance(arg_var, MemRef):
-                        a = get_a(arg_var.size)
-                        asm.mov(a, arg_var)
-                        arg_var = a
-                    asm.mov(MemRef(RSP, -instance_offset + field.offset, arg_var.size), arg_var)
             ptr_dst = stack_alloc(8).rsp_offset
             asm.mov(RAX, RSP)
             asm.sub(RAX, Constant(instance_offset, size=8))
@@ -435,10 +410,16 @@ def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMBuilder
 
                 if issubclass(member_type, (ctypes.Structure, ctypes.Array)):
                     asm.mov(RBX, value_opnd)  # Указатель
-                    assert ctypes.sizeof(member_type) % 8 == 0
-                    for i in range(ctypes.sizeof(member_type) // 8):
-                        asm.mov(RCX, MemRef(RBX, offset=i*8, size=8))
-                        asm.mov(MemRef(RAX, field.offset + i*8, size=8), RCX)
+                    value_size = field.size
+                    copied_size = 0
+                    while copied_size < value_size:
+                        size = min(8, value_size - copied_size)
+                        size = 1 << int(math.log2(size))
+                        assert size
+                        c = get_c(size)
+                        asm.mov(c, MemRef(RBX, offset=copied_size, size=size))
+                        asm.mov(MemRef(RAX, field.offset + copied_size, size=size), c)
+                        copied_size += size
                 else:
                     b = get_b(field.size)
                     asm.mov(b, value_opnd)

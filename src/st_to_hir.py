@@ -128,12 +128,18 @@ def st_function_to_hir(ctx: Context, function: st.DefinedFunction):
             if ctx.ast.structs.get(s.name):
                 c_type = get_c_type(st.StructType(name=s.name), ctx)
                 assert issubclass(c_type, ctypes.Structure), type(c_type)
-                instance_creation_expression = hir.StructInstanceCreation(tp=c_type, arguments=args)
+                instance_creation_expression = hir.StructInstanceCreation(tp=c_type)
                 if dst_var:
                     var = dst_var
                     base_block.instructions.append(hir.Assignment(dst=var, value=instance_creation_expression))
                 else:
                     var = var_or_temp(instance_creation_expression)
+                for member_name, arg in zip([f[0] for f in c_type._fields_], args):
+                    base_block.instructions.append(hir.StructMemberAssignment(
+                        variable=var,
+                        member_name=member_name,
+                        value=arg
+                    ))
                 return var
             function = next(f for f in ctx.ast.functions if f.name == s.name)
             if function.return_type is None:
