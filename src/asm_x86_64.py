@@ -163,6 +163,14 @@ class x86_64_ASMBuilder(ABC):
         raise NotImplementedError()
 
     @abstractmethod
+    def addss(self, a: Register, b: Register | MemRef) -> None:
+        raise NotImplementedError()
+
+    @abstractmethod
+    def addsd(self, a: Register, b: Register | MemRef) -> None:
+        raise NotImplementedError()
+
+    @abstractmethod
     def sub(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef) -> None:
         raise NotImplementedError()
 
@@ -175,7 +183,11 @@ class x86_64_ASMBuilder(ABC):
         raise NotImplementedError()
 
     @abstractmethod
-    def movd(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef) -> None:
+    def movd(self, a: Register | MemRef, b: Register | MemRef) -> None:
+        raise NotImplementedError()
+
+    @abstractmethod
+    def movq(self, a: Register | MemRef, b: Register | MemRef) -> None:
         raise NotImplementedError()
 
     @abstractmethod

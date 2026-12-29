@@ -152,31 +152,63 @@ def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMBuilder
         elif isinstance(e, hir.BinaryOperator):
             left = literal_or_var(e.left_operand)
             right = literal_or_var(e.right_operand)
+            left_operand_ctype = e.left_operand.result_type()
+            right_operand_ctype = e.right_operand.result_type()
+            left_operand_ptype = type(left_operand_ctype().value)
+            right_operand_ptype = type(right_operand_ctype().value)
+            assert left_operand_ptype is right_operand_ptype
 
             assert left.size == right.size, (left, right)
 
             dst_offset = stack_alloc(left.size).rsp_offset
             if e.op == '+':
-                a = get_a(left.size)
-                asm.mov(a, left)
-                asm.add(a, right)
-                asm.mov(MemRef(RSP, -dst_offset, left.size), a)
+                if issubclass(left_operand_ptype, int):
+                    a = get_a(left.size)
+                    asm.mov(a, left)
+                    asm.add(a, right)
+                    asm.mov(MemRef(RSP, -dst_offset, left.size), a)
+                elif issubclass(left_operand_ptype, float):
+                    if isinstance(left, Constant):
+                        asm.mov(get_a(left.size), left)
+                        left = get_a(left.size)
+                    if isinstance(right, Constant):
+                        asm.mov(get_b(right.size), right)
+                        right = get_b(right.size)
+
+                    if issubclass(left_operand_ctype, ctypes.c_float):
+                        asm.movd(XMM0, left)
+                        asm.movd(XMM1, right)
+                        asm.addss(XMM0, XMM1)
+                        asm.movd(MemRef(RSP, -dst_offset, left.size), XMM0)
+                    elif issubclass(left_operand_ctype, ctypes.c_double):
+                        asm.movq(XMM0, left)
+                        asm.movq(XMM1, right)
+                        asm.addsd(XMM0, XMM1)
+                        asm.movq(MemRef(RSP, -dst_offset, left.size), XMM0)
+                    else:
+                        raise NotImplementedError(left_operand_ctype)
+                else:
+                    raise NotImplementedError(left_operand_ptype)
             elif e.op == '-':
+                assert issubclass(left_operand_ptype, int), e.left_operand
                 a = get_a(left.size)
                 asm.mov(a, left)
                 asm.sub(a, right)
                 asm.mov(MemRef(RSP, -dst_offset, left.size), a)
             elif e.op == '!=':
+                assert issubclass(left_operand_ptype, int), e.left_operand
                 asm.mov(EAX, Constant(0, size=4))
                 asm.cmp(left, right)
                 asm.set_ne('al')
                 asm.mov(MemRef(RSP, -dst_offset, size=4), EAX)
             elif e.op == '==':
+                assert issubclass(left_operand_ptype, int), e.left_operand
                 asm.mov(EAX, Constant(0, size=4))
                 asm.cmp(left, right)
                 asm.set_e('al')
                 asm.mov(MemRef(RSP, -dst_offset, size=4), EAX)
             elif e.op == '<':
+                assert issubclass(left_operand_ptype, int), e.left_operand
                 asm.mov(EAX, Constant(0, size=4))
                 asm.mov(get_b(left.size), left)
                 asm.cmp(get_b(left.size), right)
@@ -216,8 +248,12 @@ def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMBuilder
         elif isinstance(e, hir.Literal):
             value = e.value.value
             if isinstance(value, float):
-                assert isinstance(e.value, ctypes.c_float)
-                ptr = ctypes.cast(ctypes.pointer(e.value), ctypes.POINTER(ctypes.c_uint32))
+                if isinstance(e.value, ctypes.c_float):
+                    ptr = ctypes.cast(ctypes.pointer(e.value), ctypes.POINTER(ctypes.c_uint32))
+                elif isinstance(e.value, ctypes.c_double):
+                    ptr = ctypes.cast(ctypes.pointer(e.value), ctypes.POINTER(ctypes.c_uint64))
+                else:
+                    raise NotImplementedError(e.value)
                 value = ptr.contents.value
             assert isinstance(value, int), type(value)
             return Constant(value, ctypes.sizeof(e.value))
