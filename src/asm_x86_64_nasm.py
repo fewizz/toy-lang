@@ -34,9 +34,7 @@ class x86_64_ASMBuilderNASM(x86_64_ASMBuilder):
     @override
     def cmp(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef):
         assert self._current_function is not None
-        a_str = a.to_asm()
-        b_str = b.to_asm()
-        self._current_function.append(f'  cmp {a_str}, {b_str}')
+        self._current_function.append(f'  cmp {a.to_asm()}, {b.to_asm()}')
 
     @override
     def set_ne(self, v: str):
@@ -66,64 +64,47 @@ class x86_64_ASMBuilderNASM(x86_64_ASMBuilder):
     @override
     def add(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef):
         assert self._current_function is not None
-        a_str = a.to_asm()
-        b_str = b.to_asm()
-        self._current_function.append(f'  add {a_str}, {b_str}')
+        self._current_function.append(f'  add {a.to_asm()}, {b.to_asm()}')
 
     @override
     def addss(self, a: Register, b: Register | MemRef) -> None:
         assert self._current_function is not None
-        a_str = a.to_asm()
-        b_str = b.to_asm()
-        self._current_function.append(f'  addss {a_str}, {b_str}')
+        self._current_function.append(f'  addss {a.to_asm()}, {b.to_asm()}')
 
     @override
     def addsd(self, a: Register, b: Register | MemRef) -> None:
         assert self._current_function is not None
-        a_str = a.to_asm()
-        b_str = b.to_asm()
-        self._current_function.append(f'  addsd {a_str}, {b_str}')
+        self._current_function.append(f'  addsd {a.to_asm()}, {b.to_asm()}')
 
     @override
     def sub(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef):
         assert self._current_function is not None
-        a_str = a.to_asm()
-        b_str = b.to_asm()
-        self._current_function.append(f'  sub {a_str}, {b_str}')
+        self._current_function.append(f'  sub {a.to_asm()}, {b.to_asm()}')
 
     @override
     def shl(self, v: Register | Constant | MemRef, shift: int):
         assert self._current_function is not None
-        v_str = v.to_asm()
-        self._current_function.append(f'  shl {v_str}, {shift}')
+        self._current_function.append(f'  shl {v.to_asm()}, {shift}')
 
     @override
     def mov(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef):
         assert self._current_function is not None
-        a_str = a.to_asm()
-        b_str = b.to_asm()
-        self._current_function.append(f'  mov {a_str}, {b_str}')
+        self._current_function.append(f'  mov {a.to_asm()}, {b.to_asm()}')
 
     @override
     def movd(self, a: Register | MemRef, b: Register | MemRef):
         assert self._current_function is not None
-        a_str = a.to_asm()
-        b_str = b.to_asm()
-        self._current_function.append(f'  movd {a_str}, {b_str}')
+        self._current_function.append(f'  movd {a.to_asm()}, {b.to_asm()}')
 
     @override
     def movq(self, a: Register | MemRef, b: Register | MemRef):
         assert self._current_function is not None
-        a_str = a.to_asm()
-        b_str = b.to_asm()
-        self._current_function.append(f'  movq {a_str}, {b_str}')
+        self._current_function.append(f'  movq {a.to_asm()}, {b.to_asm()}')
 
     @override
     def movsx(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef):
         assert self._current_function is not None
-        a_str = a.to_asm()
-        b_str = b.to_asm()
-        self._current_function.append(f'  movsx {a_str}, {b_str}')
+        self._current_function.append(f'  movsx {a.to_asm()}, {b.to_asm()}')
 
     @override
     def ret(self):
