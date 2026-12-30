@@ -1,3 +1,4 @@
+from hir import BaseBlock
 import st
 import hir
 import ctypes
@@ -55,21 +56,29 @@ def get_c_type(
 def st_function_to_hir(ctx: Context, function: st.DefinedFunction):
     base_blocks = list[hir.BaseBlock]()
 
-    variables = {p.name: hir.Variable(p.name, get_c_type(p.type, ctx)) for p in function.parameters}
-    variables_idx = 0
+    scopes = [{p.name: hir.Variable(p.name, get_c_type(p.type, ctx)) for p in function.parameters}]
+    next_tmp_var_idx = 0
 
     base_block = hir.BaseBlock(instructions=[], jump=_JumpNotSet())
     base_blocks.append(base_block)
+
+    def get_var(name: str):
+        for scope in reversed(scopes):
+            var = scope.get(name)
+            if var is not None:
+                return var
+        else:
+            raise RuntimeError(f'"{name}" is not defined')
 
     def var_or_temp(e: hir.Expression):
         if isinstance(e, hir.Variable):
             return e
 
-        nonlocal variables_idx
-        name = f'%{variables_idx}'
+        nonlocal next_tmp_var_idx
+        name = f'%{next_tmp_var_idx}'
         variable = hir.Variable(name=name, tp=e.result_type())
-        variables[name] = variable
-        variables_idx += 1
+        scopes[-1][name] = variable
+        next_tmp_var_idx += 1
         base_block.instructions.append(hir.Assignment(variable, e))
         return variable
 
@@ -97,12 +106,9 @@ def st_function_to_hir(ctx: Context, function: st.DefinedFunction):
                 ))
             return var
         elif isinstance(s, st.VariableReference):
-            try:
-                return variables[s.name]
-            except KeyError:
-                raise RuntimeError(f'"{s.name}" is not defined')
+            return get_var(s.name)
         elif isinstance(s, st.VariablePointer):
-            return hir.UnaryOperator(op='&', operand=variables[s.variable_name])
+            return hir.UnaryOperator(op='&', operand=get_var(s.variable_name))
         elif isinstance(s, st.Cast):
             expression_var = var_or_temp(parse_expression(s.expression))
             assert isinstance(s.dst_type, st.BuiltinType)
@@ -111,7 +117,7 @@ def st_function_to_hir(ctx: Context, function: st.DefinedFunction):
             else:
                 return hir.Cast(expression_var, dst_type=get_c_type(s.dst_type, ctx))
         elif isinstance(s, st.PointerDereference):
-            return hir.UnaryOperator(op='*', operand=variables[s.variable_name])
+            return hir.UnaryOperator(op='*', operand=get_var(s.variable_name))
         elif isinstance(s, st.BinaryOp):
             left_expression = var_or_literal(parse_expression(s.left))
             right_expression = var_or_literal(parse_expression(s.right))
@@ -184,10 +190,19 @@ def st_function_to_hir(ctx: Context, function: st.DefinedFunction):
         nonlocal base_block
 
         if isinstance(s, st.VariableDefinition):
-            if s.name in variables:
+            if s.name in scopes[-1]:
                 raise RuntimeError(f'variable "{s.name}" is already defined')
-            variable = hir.Variable(name=s.name, tp=get_c_type(s.type, ctx))
-            variables[s.name] = variable
+
+            hir_name = s.name
+
+            for scope_idx, scope in reversed(list(enumerate(scopes[:-1]))):
+                # variable is defined in outer scope, add suffix
+                if hir_name in scope:
+                    hir_name = f'{hir_name}%{scope_idx}'
+                    break
+
+            variable = hir.Variable(name=hir_name, tp=get_c_type(s.type, ctx))
+            scopes[-1][s.name] = variable
             value_expression = parse_expression(s.value_expression, variable)
             expression_type = value_expression.result_type()
             variable_type = variable.result_type()
@@ -202,7 +217,7 @@ def st_function_to_hir(ctx: Context, function: st.DefinedFunction):
 
         elif isinstance(s, st.Assignment):
             if isinstance(s.dst_expression, st.VariableReference):
-                variable = variables[s.dst_expression.name]
+                variable = get_var(s.dst_expression.name)
                 value_expression = parse_expression(s.value_expression)
 
                 expression_type = value_expression.result_type()
@@ -219,7 +234,7 @@ def st_function_to_hir(ctx: Context, function: st.DefinedFunction):
             elif isinstance(s.dst_expression, st.ArrayAccess):
                 var = s.dst_expression.variable
                 assert isinstance(var, st.VariableReference)
-                variable = variables[var.name]
+                variable = get_var(var.name)
                 index = var_or_literal(parse_expression(s.dst_expression.index))
                 value = var_or_literal(parse_expression(s.value_expression))
                 base_block.instructions.append(hir.ArrayAssignment(
@@ -228,7 +243,7 @@ def st_function_to_hir(ctx: Context, function: st.DefinedFunction):
                     value=value
                 ))
             elif isinstance(s.dst_expression, st.PointerDereference):
-                variable = variables[s.dst_expression.variable_name]
+                variable = get_var(s.dst_expression.variable_name)
                 value = var_or_literal(parse_expression(s.value_expression))
                 base_block.instructions.append(hir.PointerAssignment(
                     variable=variable,
@@ -237,7 +252,7 @@ def st_function_to_hir(ctx: Context, function: st.DefinedFunction):
             elif isinstance(s.dst_expression, st.StructMemberAccess):
                 var = s.dst_expression.variable
                 assert isinstance(var, st.VariableReference)
-                variable = variables[var.name]
+                variable = get_var(var.name)
                 value = var_or_literal(parse_expression(s.value_expression))
                 base_block.instructions.append(hir.StructMemberAssignment(
                     variable=variable,
@@ -280,6 +295,7 @@ def st_function_to_hir(ctx: Context, function: st.DefinedFunction):
                 base_block.jump = hir.Return(value=var_or_literal(expression))
             else:
                 base_block.jump = hir.Return()
+
         elif isinstance(s, st.WhileLoop):
             if len(base_block.instructions) == 0:
                 condition_bb = base_block
@@ -373,6 +389,8 @@ def st_function_to_hir(ctx: Context, function: st.DefinedFunction):
 
             base_block = post_conditional_bb
             base_blocks.append(post_conditional_bb)
+        elif isinstance(s, st.Scope):
+            parse_statements(s.body, pre_loop_bb=pre_loop_bb, post_loop_bb=post_loop_bb)
         else:
             raise NotImplementedError(type(s))
 
@@ -381,8 +399,10 @@ def st_function_to_hir(ctx: Context, function: st.DefinedFunction):
         pre_loop_bb: hir.BaseBlock | None,
         post_loop_bb: hir.BaseBlock | None
     ):
+        scopes.append({})
         for s in statements:
             parse_statement(s, pre_loop_bb=pre_loop_bb, post_loop_bb=post_loop_bb)
+        scopes.pop()
 
     parse_statements(function.body, None, None)
     if not isinstance(base_block.jump, hir.Return):
