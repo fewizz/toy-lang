@@ -35,7 +35,7 @@ def get_c_type(type: st.Type, ctx: Context) -> type[ctypes._SimpleCData | ctypes
     return result
 
 
-def interpret_ast(ast: st.AST, entrypoint: str = 'main'):
+def interpret_ast(ast: st.AST, entrypoint: str = 'main', args: list[Any] | None = None):
     libc = ctypes.CDLL('libc.so.6')
 
     def load_extern_function(f: st.ExternalFunction) -> 'ctypes._NamedFuncPointer':
@@ -50,7 +50,7 @@ def interpret_ast(ast: st.AST, entrypoint: str = 'main'):
 
     ctx = Context(ast, external_functions, types=dict())
 
-    return interpret_function(ctx, entrypoint, [])
+    return interpret_function(ctx, entrypoint, args=args)
 
 
 def interpret_function(

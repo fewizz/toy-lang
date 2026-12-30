@@ -15,31 +15,31 @@ from typing import Any, override
 class Backend(ABC):
 
     @abstractmethod
-    def run(self, entrypoint: str, src: str) -> Any:
+    def run(self, entrypoint: str, src: str, args: list[Any] | None = None) -> Any:
         raise NotImplementedError()
 
 
 class STInterpreterBackend(Backend):
 
     @override
-    def run(self, entrypoint: str, src: str) -> Any:
+    def run(self, entrypoint: str, src: str, args: list[Any] | None = None) -> Any:
         ast = toy_to_st.toy_to_st(src)
-        return st_interpret.interpret_ast(ast, entrypoint=entrypoint)
+        return st_interpret.interpret_ast(ast, entrypoint=entrypoint, args=args)
 
 
 class HIRInterpreterBackend(Backend):
 
     @override
-    def run(self, entrypoint: str, src: str) -> Any:
+    def run(self, entrypoint: str, src: str, args: list[Any] | None = None) -> Any:
         ast = toy_to_st.toy_to_st(src)
         hir = st_to_hir.st_to_hir(ast)
-        return hir_interpret.interpret_hir(hir, entrypoint=entrypoint, args=[])
+        return hir_interpret.interpret_hir(hir, entrypoint=entrypoint, args=args or [])
 
 
 class x86_64_NASMBackend(Backend):
 
     @override
-    def run(self, entrypoint: str, src: str) -> Any:
+    def run(self, entrypoint: str, src: str, args: list[Any] | None = None) -> Any:
         ast = toy_to_st.toy_to_st(src)
         hir = st_to_hir.st_to_hir(ast)
         entrypoint_hir_function = next(f for f in hir.functions if f.name == entrypoint)
@@ -72,8 +72,9 @@ class x86_64_NASMBackend(Backend):
 
                     lib = ctypes.CDLL(shared_lib_file.name)
                     func = getattr(lib, entrypoint)
+                    func.argtypes = [p.type for p in entrypoint_hir_function.parameters]
                     func.restype = return_type
-                    result = func()
+                    result = func(*(args or []))
                     if return_type:
                         return return_type(result)
 

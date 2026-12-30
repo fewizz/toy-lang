@@ -195,23 +195,23 @@ def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMFunctio
                 asm.mov(dst_opnd, a)
             elif e.op == '!=':
                 assert issubclass(left_operand_ptype, int), e.left_operand
-                asm.mov(EAX, Constant(0, size=4))
+                asm.mov(RAX, Constant(0, size=4))
                 asm.cmp(left, right)
                 asm.set_ne('al')
-                asm.mov(dst_opnd, EAX)
+                asm.mov(dst_opnd, get_a(dst_opnd.size))
             elif e.op == '==':
                 assert issubclass(left_operand_ptype, int), e.left_operand
-                asm.mov(EAX, Constant(0, size=4))
+                asm.mov(RAX, Constant(0, size=4))
                 asm.cmp(left, right)
                 asm.set_e('al')
-                asm.mov(dst_opnd, EAX)
+                asm.mov(dst_opnd, get_a(dst_opnd.size))
             elif e.op == '<':
                 assert issubclass(left_operand_ptype, int), e.left_operand
-                asm.mov(EAX, Constant(0, size=4))
+                asm.mov(RAX, Constant(0, size=4))
                 asm.mov(get_b(left.size), left)
                 asm.cmp(get_b(left.size), right)
                 asm.set_l('al')
-                asm.mov(dst_opnd, EAX)
+                asm.mov(dst_opnd, get_a(dst_opnd.size))
             else:
                 raise NotImplementedError(e.op)
             return dst_opnd

@@ -1,4 +1,3 @@
-from hir import BaseBlock
 import st
 import hir
 import ctypes
