@@ -178,6 +178,22 @@ class x86_64_ASMFunctionBuilder(ABC):
         raise NotImplementedError()
 
     @abstractmethod
+    def mul(self, multiplier: Register | Constant | MemRef) -> None:
+        raise NotImplementedError()
+
+    @abstractmethod
+    def imul(self, multiplier: Register | Constant | MemRef) -> None:
+        raise NotImplementedError()
+
+    @abstractmethod
+    def div(self, multiplier: Register | Constant | MemRef) -> None:
+        raise NotImplementedError()
+
+    @abstractmethod
+    def idiv(self, multiplier: Register | Constant | MemRef) -> None:
+        raise NotImplementedError()
+
+    @abstractmethod
     def sub(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef) -> None:
         raise NotImplementedError()
 

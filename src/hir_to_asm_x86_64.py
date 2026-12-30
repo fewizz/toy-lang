@@ -4,7 +4,7 @@ import asm_x86_64
 import hir_format
 import math
 from asm_x86_64 import (
-    RAX, EAX, RBX, RDI, RSP, RBP, RSI, RDX, RCX, XMM0, XMM1, XMM2, XMM3, R8, R9, get_a, get_b, get_c,
+    RAX, RBX, RDI, RSP, RBP, RSI, RDX, RCX, XMM0, XMM1, XMM2, XMM3, R8, R9, get_a, get_b, get_c,
     MemRef, Constant, Register
 )
 from typing import Any
@@ -192,6 +192,32 @@ def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMFunctio
                 a = get_a(left.size)
                 asm.mov(a, left)
                 asm.sub(a, right)
+                asm.mov(dst_opnd, a)
+            elif e.op == '*':
+                assert issubclass(left_operand_ptype, int), e.left_operand
+                a = get_a(left.size)
+                asm.mov(a, left)
+                if isinstance(right, Constant):
+                    b = get_b(left.size)
+                    asm.mov(b, right)
+                    right = b
+                if e.left_operand.result_type() in (ctypes.c_int8, ctypes.c_int16, ctypes.c_int32, ctypes.c_int64):
+                    asm.imul(right)
+                else:
+                    asm.mul(right)
+                asm.mov(dst_opnd, a)
+            elif e.op == '/':
+                assert issubclass(left_operand_ptype, int), e.left_operand
+                a = get_a(left.size)
+                asm.mov(a, left)
+                if isinstance(right, Constant):
+                    b = get_b(left.size)
+                    asm.mov(b, right)
+                    right = b
+                if e.left_operand.result_type() in (ctypes.c_int8, ctypes.c_int16, ctypes.c_int32, ctypes.c_int64):
+                    asm.idiv(right)
+                else:
+                    asm.div(right)
                 asm.mov(dst_opnd, a)
             elif e.op == '!=':
                 assert issubclass(left_operand_ptype, int), e.left_operand

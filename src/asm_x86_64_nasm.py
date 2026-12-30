@@ -55,6 +55,22 @@ class x86_64_ASMFunctionBuilderNASM(x86_64_ASMFunctionBuilder):
         self._lines.append(f'  addsd {a.to_asm()}, {b.to_asm()}')
 
     @override
+    def mul(self, multiplier: Register | Constant | MemRef) -> None:
+        self._lines.append(f'  mul {multiplier.to_asm()}')
+
+    @override
+    def imul(self, multiplier: Register | Constant | MemRef) -> None:
+        self._lines.append(f'  imul {multiplier.to_asm()}')
+
+    @override
+    def div(self, multiplier: Register | Constant | MemRef) -> None:
+        self._lines.append(f'  div {multiplier.to_asm()}')
+
+    @override
+    def idiv(self, multiplier: Register | Constant | MemRef) -> None:
+        self._lines.append(f'  idiv {multiplier.to_asm()}')
+
+    @override
     def sub(self, a: Register | Constant | MemRef, b: Register | Constant | MemRef):
         self._lines.append(f'  sub {a.to_asm()}, {b.to_asm()}')
 
