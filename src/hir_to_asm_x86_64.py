@@ -19,14 +19,12 @@ def ctype_is_int(type: type[Any]):
 
 
 def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMFunctionBuilder):
+
     @dataclass
     class StackAllocInfo:
         rsp_offset: int
         size: int
         count: int
-
-    def stack_end_offset():
-        return stack_allocs[-1].rsp_offset
 
     def stack_alloc(size: int, count: int = 1):
         offset = 0
@@ -82,7 +80,7 @@ def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMFunctio
             asm_arg = literal_or_var(arg)
             if ctype_is_int(arg_type) or issubclass(arg_type, ctypes._Pointer | ctypes.Array):
                 int_args.append(asm_arg)
-            elif arg_type in (ctypes.c_float,):
+            elif arg_type in (ctypes.c_float, ctypes.c_double):
                 if isinstance(asm_arg, Constant):
                     offset = stack_alloc(4).rsp_offset
                     new_asm_arg = MemRef(RSP, -offset, size=4)
@@ -113,16 +111,14 @@ def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMFunctio
         if len(float_args) >= 5:
             raise NotImplementedError()
 
-        stack_end = stack_end_offset() + 8
+        stack_end = stack_allocs[-1].rsp_offset + 8
         if stack_end % 16 > 0:
             stack_end += 16 - (stack_end % 16)
         asm.sub(RSP, Constant(stack_end+8, size=8))
-
         asm.call(insn.name)
-
         asm.mov(RSP, RBP)
 
-    def literal_or_var(e: hir.Expression) -> Register | Constant | MemRef:
+    def literal_or_var(e: hir.Expression, dst_opnd: MemRef | None = None) -> Register | Constant | MemRef:
         if isinstance(e, hir.UnaryOperator):
             var = literal_or_var(e.operand)
             if e.op == '&':
@@ -150,6 +146,7 @@ def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMFunctio
         elif isinstance(e, hir.BinaryOperator):
             left = literal_or_var(e.left_operand)
             right = literal_or_var(e.right_operand)
+
             left_operand_ctype = e.left_operand.result_type()
             right_operand_ctype = e.right_operand.result_type()
             left_operand_ptype = type(left_operand_ctype().value)
@@ -158,13 +155,16 @@ def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMFunctio
 
             assert left.size == right.size, (left, right)
 
-            dst_offset = stack_alloc(left.size).rsp_offset
+            if dst_opnd is None:
+                dst_offset = stack_alloc(left.size).rsp_offset
+                dst_opnd = MemRef(RSP, -dst_offset, left.size)
+
             if e.op == '+':
                 if issubclass(left_operand_ptype, int):
                     a = get_a(left.size)
                     asm.mov(a, left)
                     asm.add(a, right)
-                    asm.mov(MemRef(RSP, -dst_offset, left.size), a)
+                    asm.mov(dst_opnd, a)
                 elif issubclass(left_operand_ptype, float):
                     if isinstance(left, Constant):
                         asm.mov(get_a(left.size), left)
@@ -177,12 +177,12 @@ def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMFunctio
                         asm.movd(XMM0, left)
                         asm.movd(XMM1, right)
                         asm.addss(XMM0, XMM1)
-                        asm.movd(MemRef(RSP, -dst_offset, left.size), XMM0)
+                        asm.movd(dst_opnd, XMM0)
                     elif issubclass(left_operand_ctype, ctypes.c_double):
                         asm.movq(XMM0, left)
                         asm.movq(XMM1, right)
                         asm.addsd(XMM0, XMM1)
-                        asm.movq(MemRef(RSP, -dst_offset, left.size), XMM0)
+                        asm.movq(dst_opnd, XMM0)
                     else:
                         raise NotImplementedError(left_operand_ctype)
                 else:
@@ -192,56 +192,58 @@ def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMFunctio
                 a = get_a(left.size)
                 asm.mov(a, left)
                 asm.sub(a, right)
-                asm.mov(MemRef(RSP, -dst_offset, left.size), a)
+                asm.mov(dst_opnd, a)
             elif e.op == '!=':
                 assert issubclass(left_operand_ptype, int), e.left_operand
                 asm.mov(EAX, Constant(0, size=4))
                 asm.cmp(left, right)
                 asm.set_ne('al')
-                asm.mov(MemRef(RSP, -dst_offset, size=4), EAX)
+                asm.mov(dst_opnd, EAX)
             elif e.op == '==':
                 assert issubclass(left_operand_ptype, int), e.left_operand
                 asm.mov(EAX, Constant(0, size=4))
                 asm.cmp(left, right)
                 asm.set_e('al')
-                asm.mov(MemRef(RSP, -dst_offset, size=4), EAX)
+                asm.mov(dst_opnd, EAX)
             elif e.op == '<':
                 assert issubclass(left_operand_ptype, int), e.left_operand
                 asm.mov(EAX, Constant(0, size=4))
                 asm.mov(get_b(left.size), left)
                 asm.cmp(get_b(left.size), right)
                 asm.set_l('al')
-                asm.mov(MemRef(RSP, -dst_offset, size=4), EAX)
+                asm.mov(dst_opnd, EAX)
             else:
                 raise NotImplementedError(e.op)
-            return MemRef(RSP, -dst_offset, left.size)
+            return dst_opnd
 
         elif isinstance(e, hir.Cast):
-            src = literal_or_var(e.expression)
+            src_opnd = literal_or_var(e.expression)
+
             src_type = e.expression.result_type()
             dst_type = e.result_type()
 
             src_size = ctypes.sizeof(src_type)
             dst_size = ctypes.sizeof(dst_type)
 
-            assert src.size == src_size, (src, src_type)
+            assert src_opnd.size == src_size, (src_opnd, src_type)
 
             a = get_a(src_size)
             b = get_b(dst_size)
 
-            result_offset = stack_alloc(dst_size).rsp_offset
+            if dst_opnd is None:
+                result_offset = stack_alloc(dst_size).rsp_offset
+                dst_opnd = MemRef(RSP, -result_offset, dst_size)
 
             if src_size < dst_size:
-                asm.mov(a, src)
+                asm.mov(a, src_opnd)
                 asm.movsx(b, a)
             elif src_size > dst_size:
-                asm.mov(get_b(src_size), src)
+                asm.mov(get_b(src_size), src_opnd)
             else:
                 raise RuntimeError()
 
-            result = MemRef(RSP, -result_offset, dst_size)
-            asm.mov(result, b)
-            return result
+            asm.mov(dst_opnd, b)
+            return dst_opnd
 
         elif isinstance(e, hir.Literal):
             value = e.value.value
@@ -262,20 +264,23 @@ def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMFunctio
 
         elif isinstance(e, hir.Array):
             data_offset = stack_alloc(ctypes.sizeof(e.element_type), e.length).rsp_offset
+            if dst_opnd is None:
+                ptr_offset = stack_alloc(8).rsp_offset
+                dst_opnd = MemRef(RSP, -ptr_offset, size=8)
             asm.mov(RAX, RSP)
             asm.sub(RAX, Constant(data_offset, size=8))
-            ptr_offset = stack_alloc(8).rsp_offset
-            asm.mov(MemRef(RSP, -ptr_offset, size=8), RAX)
-            return MemRef(RSP, -ptr_offset, size=8)
+            asm.mov(dst_opnd, RAX)
+            return dst_opnd
 
         elif isinstance(e, hir.StructInstanceCreation):
             instance_offset = stack_alloc(ctypes.sizeof(e.tp)).rsp_offset
-            ptr_dst = stack_alloc(8).rsp_offset
+            if dst_opnd is None:
+                ptr_dst = stack_alloc(8).rsp_offset
+                dst_opnd = MemRef(RSP, -ptr_dst, size=8)
             asm.mov(RAX, RSP)
             asm.sub(RAX, Constant(instance_offset, size=8))
-            result = MemRef(RSP, -ptr_dst, size=8)
-            asm.mov(result, RAX)
-            return result
+            asm.mov(dst_opnd, RAX)
+            return dst_opnd
 
         elif isinstance(e, hir.StructMemberAccess):
             struct_type = e.variable.result_type()
@@ -287,18 +292,20 @@ def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMFunctio
             asm.mov(RAX, instance_ptr_opnd)
 
             if issubclass(element_type, ctypes.Structure | ctypes.Array):
-                result_ptr_offset = stack_alloc(8).rsp_offset
+                if dst_opnd is None:
+                    result_ptr_offset = stack_alloc(8).rsp_offset
+                    dst_opnd = MemRef(RSP, -result_ptr_offset, 8)
                 asm.add(RAX, Constant(field.offset, 8))
-                result = MemRef(RSP, -result_ptr_offset, 8)
-                asm.mov(result, RAX)
-                return result
+                asm.mov(dst_opnd, RAX)
+                return dst_opnd
             else:
-                result_offset = stack_alloc(field.size).rsp_offset
+                if dst_opnd is None:
+                    result_offset = stack_alloc(field.size).rsp_offset
+                    dst_opnd = MemRef(RSP, -result_offset, field.size)
                 b = get_b(field.size)
                 asm.mov(b, MemRef(RAX, field.offset, field.size))
-                result = MemRef(RSP, -result_offset, field.size)
-                asm.mov(result, b)
-                return result
+                asm.mov(dst_opnd, b)
+                return dst_opnd
 
         elif isinstance(e, hir.ArrayAccess):
             array_opnd = literal_or_var(e.varialbe)
@@ -321,10 +328,12 @@ def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMFunctio
             b = get_b(element_size)
             asm.mov(b, MemRef(RAX, 0, size=element_size))
 
-            dst_offset = stack_alloc(element_size).rsp_offset
-            result = MemRef(RSP, -dst_offset, size=element_size)
-            asm.mov(result, b)
-            return result
+            if dst_opnd is None:
+                dst_offset = stack_alloc(element_size).rsp_offset
+                dst_opnd = MemRef(RSP, -dst_offset, size=element_size)
+
+            asm.mov(dst_opnd, b)
+            return dst_opnd
 
         elif isinstance(e, hir.FunctionCall):
             return_type_size = ctypes.sizeof(e.return_tp)
@@ -345,16 +354,17 @@ def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMFunctio
             asm.comment(hir_format.format_instruction(insn))
 
             if isinstance(insn, hir.Assignment):
-                src_opnd = literal_or_var(insn.value)
-
                 alloc_info = alloc_info_by_var.get(insn.dst.name)
                 if alloc_info is None:
-                    alloc_info = stack_alloc(src_opnd.size)
+                    if issubclass(insn.dst.result_type(), (ctypes.Array, ctypes.Structure)):
+                        size = 8
+                    else:
+                        size = ctypes.sizeof(insn.dst.result_type())
+                    alloc_info = stack_alloc(size)
                     alloc_info_by_var[insn.dst.name] = alloc_info
 
-                offset = alloc_info.rsp_offset
-
-                dst_opnd = MemRef(RSP, -offset, src_opnd.size)
+                dst_opnd = MemRef(RSP, -alloc_info.rsp_offset, alloc_info.size)
+                src_opnd = literal_or_var(insn.value, dst_opnd=dst_opnd)
 
                 if src_opnd != dst_opnd:
                     # Нельзя mov'ать между memory ref'ами
