@@ -110,10 +110,22 @@ def interpret_expression(ctx: Context, expression: st.Expression, scopes: list[d
 
     elif isinstance(expression, st.BinaryOp):
         left = interpret_expression(ctx, expression.left, scopes)
-        right = interpret_expression(ctx, expression.right, scopes)
-        assert type(left) is type(right), (type(left), type(right))
         assert isinstance(left, ctypes._SimpleCData), type(left)
         result_type = type(left)
+
+        if expression.op == '||':
+            if left:
+                return result_type(1)
+            return interpret_expression(ctx, expression.right, scopes)
+
+        elif expression.op == '&&':
+            if not left:
+                return result_type(0)
+            return interpret_expression(ctx, expression.right, scopes)
+
+        right = interpret_expression(ctx, expression.right, scopes)
+        assert type(left) is type(right), (type(left), type(right))
+
         if expression.op == '+':
             return result_type(left.value + right.value)
         elif expression.op == '-':
@@ -136,7 +148,7 @@ def interpret_expression(ctx: Context, expression: st.Expression, scopes: list[d
             return result_type(left.value & right.value)
         elif expression.op == '|':
             return result_type(left.value | right.value)
-        raise NotImplementedError()
+        raise NotImplementedError(expression.op)
 
     elif isinstance(expression, st.Cast):
         value = interpret_expression(ctx, expression.expression, scopes)

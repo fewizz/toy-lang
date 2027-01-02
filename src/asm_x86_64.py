@@ -158,6 +158,10 @@ class x86_64_ASMFunctionBuilder(ABC):
         raise NotImplementedError()
 
     @abstractmethod
+    def set_g(self, v: str) -> None:
+        raise NotImplementedError()
+
+    @abstractmethod
     def jge(self, v: str) -> None:
         raise NotImplementedError()
 

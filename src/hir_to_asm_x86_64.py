@@ -238,6 +238,13 @@ def translate_function(f: hir.DefinedFunction, asm: asm_x86_64.x86_64_ASMFunctio
                 asm.cmp(get_b(left.size), right)
                 asm.set_l('al')
                 asm.mov(dst_opnd, get_a(dst_opnd.size))
+            elif e.op == '>':
+                assert issubclass(left_operand_ptype, int), e.left_operand
+                asm.mov(RAX, Constant(0, size=4))
+                asm.mov(get_b(left.size), left)
+                asm.cmp(get_b(left.size), right)
+                asm.set_g('al')
+                asm.mov(dst_opnd, get_a(dst_opnd.size))
             else:
                 raise NotImplementedError(e.op)
             return dst_opnd

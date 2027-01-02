@@ -364,7 +364,8 @@ def parse_expression(
             op = (
                 cursor.try_pop('==') or cursor.try_pop('!=') or cursor.try_pop('>>') or cursor.try_pop('<<') or
                 cursor.try_pop('+') or cursor.try_pop('-') or cursor.try_pop('*') or cursor.try_pop('/') or
-                cursor.try_pop('>') or cursor.try_pop('<') or cursor.try_pop('&') or cursor.try_pop('|')
+                cursor.try_pop('>') or cursor.try_pop('<') or
+                cursor.try_pop('&&') or cursor.try_pop('&') or cursor.try_pop('||') or cursor.try_pop('|')
             )
             if not op:
                 break

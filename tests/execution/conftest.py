@@ -79,7 +79,11 @@ class x86_64_NASMBackend(Backend):
                         return return_type(result)
 
 
-@pytest.fixture(params=[STInterpreterBackend(), HIRInterpreterBackend(), x86_64_NASMBackend()])
+@pytest.fixture(params=[
+    STInterpreterBackend(),
+    HIRInterpreterBackend(),
+    x86_64_NASMBackend()
+])
 def backend(request: pytest.FixtureRequest):
     return request.param
 

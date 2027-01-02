@@ -65,6 +65,9 @@ def interpret_function(ctx: Context, function: hir.DefinedFunction, args: list[A
             elif expression.op == '&':
                 assert isinstance(operand, ctypes._SimpleCData)
                 return ctypes.pointer(operand)
+            elif expression.op == '!':
+                assert isinstance(operand, ctypes._SimpleCData)
+                return type(operand)(not operand)
             else:
                 raise NotImplementedError()
         elif isinstance(expression, hir.BinaryOperator):

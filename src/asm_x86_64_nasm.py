@@ -35,6 +35,10 @@ class x86_64_ASMFunctionBuilderNASM(x86_64_ASMFunctionBuilder):
         self._lines.append(f'  setl {v}')
 
     @override
+    def set_g(self, v: str):
+        self._lines.append(f'  setg {v}')
+
+    @override
     def jge(self, v: str):
         self._lines.append(f'  jge {v}')
 

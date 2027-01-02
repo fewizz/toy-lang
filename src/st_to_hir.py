@@ -87,6 +87,8 @@ def st_function_to_hir(ctx: Context, function: st.DefinedFunction):
         return e
 
     def parse_expression(s: st.Expression, dst_var: hir.Variable | None = None) -> hir.Expression:
+        nonlocal base_block
+
         if isinstance(s, st.NumericLiteral):
             return hir.Literal(value=s.value)
         elif isinstance(s, st.CStringLiteral):
@@ -118,15 +120,39 @@ def st_function_to_hir(ctx: Context, function: st.DefinedFunction):
         elif isinstance(s, st.PointerDereference):
             return hir.UnaryOperator(op='*', operand=get_var(s.variable_name))
         elif isinstance(s, st.BinaryOp):
-            left_expression = var_or_literal(parse_expression(s.left))
-            right_expression = var_or_literal(parse_expression(s.right))
-            left_type = left_expression.result_type()
-            right_type = right_expression.result_type()
+            left = var_or_literal(parse_expression(s.left))
+            left_type = left.result_type()
+
+            if s.op == '||' or s.op == '&&':
+                if s.op == '||':
+                    left = var_or_literal(hir.BinaryOperator(left, '==', hir.Literal(left_type(0))))
+                    value = var_or_temp(hir.Literal(left_type(1)))
+                else:
+                    value = var_or_temp(hir.Literal(left_type(0)))
+
+                bb_on_true = hir.BaseBlock([], _JumpNotSet())
+                bb_end = hir.BaseBlock([], _JumpNotSet())
+                base_block.jump = hir.ConditionalJump(left, true_bb=bb_on_true, false_bb=bb_end)
+
+                base_blocks.append(bb_on_true)
+                base_block = bb_on_true
+                right = var_or_literal(parse_expression(s.right, dst_var=value))
+                if right != value:
+                    base_block.instructions.append(hir.Assignment(value, right))
+                base_block.jump = hir.UnconditionalJump(bb_end)
+
+                base_blocks.append(bb_end)
+                base_block = bb_end
+
+                return value
+
+            right = var_or_literal(parse_expression(s.right))
+            right_type = right.result_type()
             assert left_type is right_type, (left_type, right_type)
             return hir.BinaryOperator(
-                left_operand=left_expression,
+                left_operand=left,
                 op=s.op,
-                right_operand=right_expression
+                right_operand=right
             )
         elif isinstance(s, st.FunctionCall):
             args = [var_or_literal(parse_expression(a)) for a in s.arguments]
